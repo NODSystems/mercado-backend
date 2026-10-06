@@ -1,0 +1,165 @@
+import * as usuarioDAO from "../dao/usuarioDAO";
+import {criptografar,compararSenhas} from "../utils/senhaUtil"
+
+// Importando a biblioteca responsável por criar e verificar tokens JWT
+import jwt from 'jsonwebtoken';
+
+//o AppError permite declarar um erro e um status code e tambem enviar um arrey com os erros emcontrados 
+import { AppError } from "../config/AppError";
+//se voce der um thow error normal ele ainda vai funcionar 
+
+export async function criar(nome: string,email: string,senha: string) {
+
+    const erros = []
+
+    // 1. Verificar campos obrigatórios
+        if (!nome?.trim() || !email?.trim() || !senha) {
+            erros.push({
+                campo:"campos",
+                mensagem:"todos os campos sao obrigatorios"
+            })
+        }
+
+    // 2. Verificar tamanho do nome
+        if (nome.trim().length < 3) {
+            erros.push({
+                campo:"nome",
+                mensagem:"Nome deve ter mais de 3 caracteres"
+            })
+        }
+
+    // 3. Verificar formato do email
+        const emailNormalizado = email.trim().toLowerCase();
+
+        const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!formatoEmail.test(emailNormalizado)) {
+            erros.push({
+                campo:"email",
+                mensagem:"Informe um email válido"
+            })
+        }
+
+    // 4. Verificar tamanho da senha
+        if (senha.length < 8) {
+            erros.push({
+                campo:"senha",
+                mensagem:"A senha deve ter pelo menos 8 caracteres"
+            })
+        }
+
+
+        if(erros.length > 0){
+            throw new AppError("Erro ao cadastrar",400,erros)
+        }
+
+    // 5. Verificar se o email já está cadastrado
+        const usuarioExistente = await usuarioDAO.buscarPorEmail(emailNormalizado);
+
+         if (usuarioExistente) {
+            throw new AppError("Este email já está cadastrado",400);
+        }
+
+    //criptografando a senha antes de mandar para o banco de dados 
+        const senhaHash = await criptografar(senha)
+
+       
+    // 6. Cadastrar usuário
+         await usuarioDAO.criar(
+            nome.trim(),
+            emailNormalizado,
+            senhaHash
+        );
+}
+
+export async function login(email:string, senha:string){
+
+        if(!email || !senha){
+            throw new AppError("todos os campos sao obrigatorios",400);
+        }
+
+        const usuarios = await usuarioDAO.login(email); 
+
+        if(usuarios.length === 0){
+            throw new AppError("Email ou senha invalidos", 400); 
+        }
+
+        const usuario = usuarios[0]; 
+
+        if (!usuario.senha) {
+           throw new AppError("Usuário sem senha cadastrada", 500);
+        }
+
+
+        const senhaValida = await compararSenhas(senha, usuario.senha)
+
+        if(!senhaValida){
+            throw new AppError("Email ou senha invalidos",400);
+        }
+
+
+       const secret = process.env.JWT_SECRET;
+
+       if (!secret) {
+             throw new Error("JWT_SECRET não configurado");
+       }
+
+       const token = jwt.sign(
+        {
+            id: usuario.id,
+            email: usuario.email,
+            tipo: usuario.tipo
+        },
+            secret,
+        {
+            expiresIn: "1h"
+        }
+      );
+
+        return token;
+}
+
+
+export async function me(id:number) {
+    
+    if(!id){
+        throw new AppError("id não informado", 400);  
+    }
+
+    const usuarios = await usuarioDAO.me(id)
+
+    if(usuarios.length === 0){
+        throw new AppError("Usuário não encontrado",400); 
+    }
+
+    const usuario = {
+        id: usuarios[0].id, 
+        nome: usuarios[0].nome, 
+        email: usuarios[0].email,
+        tipo: usuarios[0].tipo, 
+        status: usuarios[0].status, 
+        data_criacao: usuarios[0].data_criacao, 
+        data_atualizacao: usuarios[0].data_atualizacao
+    }
+
+    return usuario
+}
+
+export async function editar(nome:string,email:string,id:number) {
+    if(!nome || !email){
+        throw new AppError("Todos os dados são obrigatorios",400);
+    }
+
+    if(nome.length < 3){
+        throw new AppError("Nome deve ter mais de 3 letras",400);
+    }
+
+    const emailVerificado = await usuarioDAO.buscarPorEmail(email,id)
+
+    if(emailVerificado){
+        throw new AppError("email já cadastrado",400); 
+    }
+
+     await usuarioDAO.editar(nome,email,id)
+  
+}
