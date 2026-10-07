@@ -1,5 +1,5 @@
 import * as usuarioDAO from "../dao/usuarioDAO";
-import {criptografar,compararSenhas} from "../utils/senhaUtil"
+import { criptografar, compararSenhas } from "../utils/senhaUtil"
 
 // Importando a biblioteca responsável por criar e verificar tokens JWT
 import jwt from 'jsonwebtoken';
@@ -8,254 +8,292 @@ import jwt from 'jsonwebtoken';
 import { AppError } from "../config/AppError";
 //se voce der um thow error normal ele ainda vai funcionar 
 
-export async function criar(nome: string,email: string,senha: string) {
+export async function criar(nome: string, email: string, senha: string) {
 
-    const erros = []
+    const erros = [];
+
+    if (typeof nome !== "string" || typeof email !== "string" || typeof senha !== "string") {
+        throw new AppError("Todos os campos são obrigatórios", 400);
+    }
 
     // 1. Verificar campos obrigatórios
-        if (!nome?.trim() || !email?.trim() || !senha) {
-            erros.push({
-                campo:"campos",
-                mensagem:"todos os campos sao obrigatorios"
-            })
-        }
+    if (!nome?.trim() || !email?.trim() || !senha) {
+        erros.push({
+            campo: "campos",
+            mensagem: "Todos os campos são obrigatórios"
+        });
+    }
 
     // 2. Verificar tamanho do nome
-        if (nome.trim().length < 3) {
-            erros.push({
-                campo:"nome",
-                mensagem:"Nome deve ter mais de 3 caracteres"
-            })
-        }
+    if (nome.trim().length < 3) {
+        erros.push({
+            campo: "nome",
+            mensagem: "Nome deve ter no mínimo 3 caracteres"
+        });
+    }
 
     // 3. Verificar formato do email
-        const emailNormalizado = email.trim().toLowerCase();
+    const emailNormalizado = email.trim().toLowerCase();
 
-        const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-        if (!formatoEmail.test(emailNormalizado)) {
-            erros.push({
-                campo:"email",
-                mensagem:"Informe um email válido"
-            })
-        }
+    if (!formatoEmail.test(emailNormalizado)) {
+        erros.push({
+            campo: "email",
+            mensagem: "Informe um email válido"
+        });
+    }
 
     // 4. Verificar tamanho da senha
-        if (senha.length < 8) {
-            erros.push({
-                campo:"senha",
-                mensagem:"A senha deve ter pelo menos 8 caracteres"
-            })
-        }
+    if (senha.length < 8) {
+        erros.push({
+            campo: "senha",
+            mensagem: "A senha deve ter pelo menos 8 caracteres"
+        });
+    }
 
-
-        if(erros.length > 0){
-            throw new AppError("Erro ao cadastrar",400,erros)
-        }
+    if (erros.length > 0) {
+        throw new AppError("Erro ao cadastrar", 400, erros);
+    }
 
     // 5. Verificar se o email já está cadastrado
-        const usuarioExistente = await usuarioDAO.buscarPorEmail(emailNormalizado);
+    const usuarioExistente =
+        await usuarioDAO.buscarPorEmail(emailNormalizado);
 
-         if (usuarioExistente) {
-            throw new AppError("Este email já está cadastrado",400);
-        }
+    if (usuarioExistente) {
+        throw new AppError("Este email já está cadastrado", 400);
+    }
 
-    //criptografando a senha antes de mandar para o banco de dados 
-        const senhaHash = await criptografar(senha)
+    // Criptografando a senha antes de mandar para o banco de dados
+    const senhaHash = await criptografar(senha);
 
-       
     // 6. Cadastrar usuário
-         await usuarioDAO.criar(
-            nome.trim(),
-            emailNormalizado,
-            senhaHash
-        );
+    const resultado = await usuarioDAO.criar(
+        nome.trim(),
+        emailNormalizado,
+        senhaHash
+    );
+
+    return resultado;
 }
 
-export async function login(email:string, senha:string){
+export async function login(email: string, senha: string) {
 
-        if(!email || !senha){
-            throw new AppError("todos os campos sao obrigatorios",400);
-        }
+    if (typeof email !== "string" || typeof senha !== "string") {
+        throw new AppError("Email e senha são obrigatórios", 400);
+    }
 
-        const usuarios = await usuarioDAO.login(email); 
+    if (!email || !senha) {
+        throw new AppError("todos os campos sao obrigatorios", 400);
+    }
 
-        if(usuarios.length === 0){
-            throw new AppError("Email ou senha invalidos", 400); 
-        }
+    const emailNormalizado = email.trim().toLowerCase();
 
-        const usuario = usuarios[0]; 
+    const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-        if (!usuario.senha) {
-           throw new AppError("Usuário sem senha cadastrada", 500);
-        }
+    if (!formatoEmail.test(emailNormalizado)) {
+        throw new AppError("Email invalido", 400)
+    }
+
+    const usuarios = await usuarioDAO.login(emailNormalizado);
+
+    if (usuarios.length === 0) {
+        throw new AppError("Email ou senha invalidos", 400);
+    }
+
+    const usuario = usuarios[0];
+
+    if (!usuario.senha) {
+        throw new AppError("Usuário sem senha cadastrada", 500);
+    }
 
 
-        const senhaValida = await compararSenhas(senha, usuario.senha)
+    const senhaValida = await compararSenhas(senha, usuario.senha)
 
-        if(!senhaValida){
-            throw new AppError("Email ou senha invalidos",400);
-        }
+    if (!senhaValida) {
+        throw new AppError("Email ou senha invalidos", 400);
+    }
 
-        if(usuario.status === false){
-            throw new AppError("Usuario inativo", 403); 
-        }
+    if (usuario.status === false) {
+        throw new AppError("Usuario inativo", 403);
+    }
 
 
-       const secret = process.env.JWT_SECRET;
+    const secret = process.env.JWT_SECRET;
 
-       if (!secret) {
-             throw new Error("JWT_SECRET não configurado");
-       }
+    if (!secret) {
+        throw new Error("JWT_SECRET não configurado");
+    }
 
-       const token = jwt.sign(
+    const token = jwt.sign(
         {
             id: usuario.id,
             email: usuario.email,
             tipo: usuario.tipo
         },
-            secret,
+        secret,
         {
             expiresIn: "1h"
         }
-      );
+    );
 
-        return token;
+    return token;
 }
 
 
-export async function me(id:number) {
-    
-    if(!id){
-        throw new AppError("id não informado", 400);  
+export async function me(id: number) {
+
+    if (!id) {
+        throw new AppError("id não informado", 400);
     }
 
     const usuarios = await usuarioDAO.me(id)
 
-    if(usuarios.length === 0){
-        throw new AppError("Usuário não encontrado",400); 
+    if (usuarios.length === 0) {
+        throw new AppError("Usuário não encontrado", 400);
     }
 
     const usuario = {
-        id: usuarios[0].id, 
-        nome: usuarios[0].nome, 
+        id: usuarios[0].id,
+        nome: usuarios[0].nome,
         email: usuarios[0].email,
-        tipo: usuarios[0].tipo, 
-        status: usuarios[0].status, 
-        data_criacao: usuarios[0].data_criacao, 
+        tipo: usuarios[0].tipo,
+        status: usuarios[0].status,
+        data_criacao: usuarios[0].data_criacao,
         data_atualizacao: usuarios[0].data_atualizacao
     }
 
     return usuario
 }
 
-export async function editar(nome:string,email:string,id:number) {
-    if(!nome || !email){
-        throw new AppError("Todos os dados são obrigatorios",400);
+export async function editar(nome: string, email: string, id: number) {
+    if (typeof nome !== "string" || typeof email !== "string") {
+        throw new AppError("Nome e email são obrigatórios", 400);
     }
 
-    if(nome.length < 3){
-        throw new AppError("Nome deve ter mais de 3 letras",400);
+    if (!nome.trim() || !email.trim()) {
+        throw new AppError("Todos os dados são obrigatorios", 400);
     }
 
-    const emailVerificado = await usuarioDAO.buscarPorEmail(email,id)
-
-    if(emailVerificado){
-        throw new AppError("email já cadastrado",400); 
+    if (nome.trim().length < 3) {
+        throw new AppError("Nome deve ter mais de 3 letras", 400);
     }
 
-     await usuarioDAO.editar(nome,email,id)
-  
+    const emailNormalizado = email.trim().toLowerCase();
+
+    const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!formatoEmail.test(emailNormalizado)) {
+        throw new AppError("Email invalido", 400)
+    }
+
+    const emailVerificado = await usuarioDAO.buscarPorEmail(emailNormalizado, id)
+
+    if (emailVerificado) {
+        throw new AppError("email já cadastrado", 400);
+    }
+
+    const resultado = await usuarioDAO.editar(nome.trim(), emailNormalizado, id)
+
+    return resultado
 }
 
 
-export async function reauth(senhaAtual:string,id:number) {
+export async function reauth(senhaAtual: string, id: number) {
 
-      if(!id){
-            throw new AppError("ID não informado", 400);
+    if (typeof senhaAtual !== "string") {
+        throw new AppError("Senha atual é obrigatória", 400);
+    }
+
+    if (!id) {
+        throw new AppError("ID não informado", 400);
+    }
+
+    if (!senhaAtual) {
+        throw new AppError("Senha atual é obrigatória", 400);
+    }
+
+    const usuarios = await usuarioDAO.me(id);
+
+    if (usuarios.length === 0) {
+        throw new AppError("Usuário não encontrado", 404);
+    }
+
+    const usuario = usuarios[0]
+
+    if (!usuario.senha) {
+        throw new AppError("Usuário sem senha cadastrada", 500);
+    }
+
+    const senhaValida = await compararSenhas(
+        senhaAtual,
+        usuario.senha
+    );
+
+    if (!senhaValida) {
+        throw new AppError("Senha atual inválida", 401);
+    }
+
+    const secret = process.env.JWT_SECRET;
+
+    if (!secret) {
+        throw new Error("JWT_SECRET não configurado");
+    }
+
+    const reauthToken = jwt.sign(
+        {
+            id: usuario.id,
+            tipo: "REAUTH"
+        },
+        secret,
+        {
+            expiresIn: "5m"
         }
+    );
 
-        if(!senhaAtual){
-            throw new AppError("Senha atual é obrigatória", 400);
-        }
-
-        const usuarios = await usuarioDAO.me(id); 
-
-        if(usuarios.length === 0){
-            throw new AppError("Usuário não encontrado", 404);
-        }
-
-        const usuario =  usuarios[0]
-
-        if(!usuario.senha){
-            throw new AppError("Usuário sem senha cadastrada", 500);
-        }
-
-        const senhaValida = await compararSenhas(
-            senhaAtual,
-            usuario.senha
-        );
-    
-        if(!senhaValida){ 
-            throw new AppError("Senha atual inválida", 401);
-        }
-
-        const secret = process.env.JWT_SECRET;
-
-        if(!secret){
-            throw new Error("JWT_SECRET não configurado");
-        }
-
-        const reauthToken = jwt.sign(
-            {
-                id: usuario.id,
-                tipo: "REAUTH"
-            },
-            secret,
-            {
-                expiresIn: "5m"
-            }
-        );
-
-        return reauthToken
+    return reauthToken
 }
 
 
-export async function alterarSenha(senhaNova:string,id:number) {
-        
-        if(!id){
-            throw new AppError("ID não informado", 400);
-        }
+export async function alterarSenha(senhaNova: string, id: number) {
+    if (typeof senhaNova !== "string") {
+        throw new AppError("Nova senha é obrigatoria para auteraçao", 400);
+    }
 
-        if(!senhaNova){
-            throw new AppError("Nova senha é obrigatoria para auteraçao", 400);
-        }
 
-        if(senhaNova.length < 8){
-            throw new AppError("Senha deve ter no mínimo 8 caracteres", 400); 
-        }
+    if (!id) {
+        throw new AppError("ID não informado", 400);
+    }
 
-        const usuarios = await usuarioDAO.me(id)
+    if (!senhaNova) {
+        throw new AppError("Nova senha é obrigatoria para auteraçao", 400);
+    }
 
-        if(usuarios.length === 0){
-            throw new AppError("Usuário não encontrado", 404);
-        }
+    if (senhaNova.length < 8) {
+        throw new AppError("Senha deve ter no mínimo 8 caracteres", 400);
+    }
 
-        const usuario = usuarios[0]; 
+    const usuarios = await usuarioDAO.me(id)
 
-        if(!usuario.senha){
-            throw new AppError("Usuário sem senha cadastrada", 500);
-        }
+    if (usuarios.length === 0) {
+        throw new AppError("Usuário não encontrado", 404);
+    }
 
-        const senhaValida = await compararSenhas(senhaNova,usuario.senha);
+    const usuario = usuarios[0];
 
-        if (senhaValida) {
-            throw new AppError("A nova senha já foi utilizada", 400);
-        }
+    if (!usuario.senha) {
+        throw new AppError("Usuário sem senha cadastrada", 500);
+    }
 
-        const senha = await criptografar(senhaNova)
+    const senhaValida = await compararSenhas(senhaNova, usuario.senha);
 
-        const resultado = await usuarioDAO.alterarSenha(senha,id);
+    if (senhaValida) {
+        throw new AppError("A nova senha não pode ser igual à senha atual", 400);
+    }
 
-        return resultado 
+    const senha = await criptografar(senhaNova)
+
+    const resultado = await usuarioDAO.alterarSenha(senha, id);
+
+    return resultado
 }

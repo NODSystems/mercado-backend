@@ -2,25 +2,29 @@ import { Request, Response, NextFunction } from "express";
 import * as usuarioService from "../services/authService";
 import { AppError } from "../config/AppError";
 
-export async function criarUsuario(req:Request,res:Response, next: NextFunction) {
-    try{
-        const {nome,email,senha} = req.body
+export async function criarUsuario(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { nome, email, senha } = req.body
 
-        await usuarioService.criar(nome,email,senha); 
+        const resultado = await usuarioService.criar(nome, email, senha);
+
+        if (resultado.affectedRows === 0) {
+            throw new Error("Erro interno do servidor");
+        }
 
         return res.status(201).json({
-            mensagem:"Usuario criado com sucesso", 
-          
+            mensagem: "Usuario criado com sucesso",
+
         })
 
-    }catch(error:any){
+    } catch (error: any) {
 
         //aqui os erros sao capiturados , se nao for um erro esperado no casso que nao usa o AppError ele da false e passa o if 
         if (error instanceof AppError) {
-        return res.status(error.statusCode).json({
-            mensagem: error.message,
-            erros: error.erros
-        });
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            });
         }
 
         //se ele nao cair no if ele vai para o middleware de erros 
@@ -28,14 +32,14 @@ export async function criarUsuario(req:Request,res:Response, next: NextFunction)
     }
 }
 
-export async function login(req:Request,res:Response,next:NextFunction) {
-    try{
-        const {email,senha} = req.body
+export async function login(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { email, senha } = req.body
 
-        const token = await usuarioService.login(email,senha)
+        const token = await usuarioService.login(email, senha)
 
 
-         // Criando o cookie "token" contendo o JWT e enviando-o para o navegador
+        // Criando o cookie "token" contendo o JWT e enviando-o para o navegador
         res.cookie("token", token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
@@ -48,104 +52,108 @@ export async function login(req:Request,res:Response,next:NextFunction) {
         })
 
 
-    }catch(error:any){
-        if(error instanceof AppError){
+    } catch (error: any) {
+        if (error instanceof AppError) {
             return res.status(error.statusCode).json({
-            mensagem: error.message,
-            erros: error.erros
-         });
+                mensagem: error.message,
+                erros: error.erros
+            });
         }
 
         return next(error);
     }
-} 
+}
 
-export async function logout(req:Request, res:Response, next:NextFunction) {
-    try{
-        res.clearCookie("token",{   
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "lax"
+export async function logout(req: Request, res: Response, next: NextFunction) {
+    try {
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax"
         })
-        
-         res.clearCookie("reauthToken", {
+
+        res.clearCookie("reauthToken", {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
             sameSite: "lax"
         });
         return res.status(200).json({
-            mensagem:"Usuário deslogado com sucesso"
+            mensagem: "Usuário deslogado com sucesso"
         })
 
-    }catch(error:any){
-        if(error instanceof AppError){
+    } catch (error: any) {
+        if (error instanceof AppError) {
             return res.status(error.statusCode).json({
-            mensagem: error.message,
-            erros: error.erros
-         });
+                mensagem: error.message,
+                erros: error.erros
+            });
         }
 
         return next(error)
     }
 }
 
-export async function me(req:Request, res:Response, next:NextFunction) {
-    try{
+export async function me(req: Request, res: Response, next: NextFunction) {
+    try {
         const id = req.usuario.id
 
-        const usuario = await usuarioService.me(id); 
+        const usuario = await usuarioService.me(id);
 
         return res.status(200).json({
-            mensagem:"Usuario encontrado com sucesso", 
+            mensagem: "Usuario encontrado com sucesso",
             usuario
         })
 
 
-    }catch(error){
-        if(error instanceof AppError){
+    } catch (error: any) {
+        if (error instanceof AppError) {
             return res.status(error.statusCode).json({
-                mensagem:error.message, 
-                erros:error.erros
+                mensagem: error.message,
+                erros: error.erros
             });
         }
 
-        return next(error); 
+        return next(error);
     }
 }
 
-export async function editar(req:Request,res:Response,next:NextFunction) {
-    try{
-        const{nome,email} = req.body
+export async function editar(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { nome, email } = req.body
 
         const id = req.usuario.id
 
-        await usuarioService.editar(nome,email,id)
+        const resultado = await usuarioService.editar(nome, email, id)
+
+        if (resultado.affectedRows === 0) {
+            throw new Error("Erro interno do servidor");
+        }
 
         return res.status(200).json({
-            mensagem:"usuario atualizado com sucesso", 
-         
-        })
-        
+            mensagem: "usuario atualizado com sucesso",
 
-    }catch(error){
-        if(error instanceof AppError){
-             return res.status(error.statusCode).json({
-                mensagem:error.message, 
-                erros:error.erros
+        })
+
+
+    } catch (error: any) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
             });
         }
 
-        return next(error); 
+        return next(error);
     }
 }
-export async function reauth(req:Request,res:Response,next:NextFunction){
-    try{
-        const {senhaAtual} = req.body
+export async function reauth(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { senhaAtual } = req.body
         const id = req.usuario.id
- 
-        const reauthToken = await usuarioService.reauth(senhaAtual,id); 
-        
-        res.cookie("reauthToken", reauthToken,{
+
+        const reauthToken = await usuarioService.reauth(senhaAtual, id);
+
+        res.cookie("reauthToken", reauthToken, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
             sameSite: "lax",
@@ -155,29 +163,29 @@ export async function reauth(req:Request,res:Response,next:NextFunction){
         return res.status(200).json({
             mensagem: "Identidade confirmada"
         })
-    }catch(error){
-        if(error instanceof AppError){
+    } catch (error: any) {
+        if (error instanceof AppError) {
             return res.status(error.statusCode).json({
-                mensagem:error.message, 
-                error:error.erros
+                mensagem: error.message,
+                erros: error.erros
             })
         }
         return next(error);
     }
-    
+
 }
 
-export async function alterarSenha(req:Request,res:Response,next:NextFunction) {
-    try{
-        const id = req.usuario.id 
-        const {senhaNova} = req.body
+export async function alterarSenha(req: Request, res: Response, next: NextFunction) {
+    try {
+        const id = req.usuario.id
+        const { senhaNova } = req.body
 
-        const resultado = await usuarioService.alterarSenha(senhaNova,id)
+        const resultado = await usuarioService.alterarSenha(senhaNova, id)
 
-        if(resultado.affectedRows === 0){
-            throw new Error("Erro interno do servidor");    
+        if (resultado.affectedRows === 0) {
+            throw new Error("Erro interno do servidor");
         }
-        
+
         res.clearCookie("reauthToken", {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
@@ -185,17 +193,16 @@ export async function alterarSenha(req:Request,res:Response,next:NextFunction) {
         });
 
         res.status(200).json({
-            mensagem:"Senha auterada com sucesso"
+            mensagem: "Senha auterada com sucesso"
         })
 
-    }catch(error){
-        if(error instanceof AppError){
+    } catch (error: any) {
+        if (error instanceof AppError) {
             return res.status(error.statusCode).json({
-                mensagem:error.message, 
-                error:error.erros
+                mensagem: error.message,
+                erros: error.erros
             })
         }
         return next(error);
     }
 }
-        
