@@ -67,7 +67,12 @@ export async function logout(req:Request, res:Response, next:NextFunction) {
                 secure: process.env.NODE_ENV === "production",
                 sameSite: "lax"
         })
-
+        
+         res.clearCookie("reauthToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax"
+        });
         return res.status(200).json({
             mensagem:"Usuário deslogado com sucesso"
         })
@@ -117,7 +122,7 @@ export async function editar(req:Request,res:Response,next:NextFunction) {
         await usuarioService.editar(nome,email,id)
 
         return res.status(200).json({
-            mensage:"usuario atualizado com sucesso", 
+            mensagem:"usuario atualizado com sucesso", 
          
         })
         
@@ -133,3 +138,64 @@ export async function editar(req:Request,res:Response,next:NextFunction) {
         return next(error); 
     }
 }
+export async function reauth(req:Request,res:Response,next:NextFunction){
+    try{
+        const {senhaAtual} = req.body
+        const id = req.usuario.id
+ 
+        const reauthToken = await usuarioService.reauth(senhaAtual,id); 
+        
+        res.cookie("reauthToken", reauthToken,{
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            maxAge: 5 * 60 * 1000
+        })
+
+        return res.status(200).json({
+            mensagem: "Identidade confirmada"
+        })
+    }catch(error){
+        if(error instanceof AppError){
+            return res.status(error.statusCode).json({
+                mensagem:error.message, 
+                error:error.erros
+            })
+        }
+        return next(error);
+    }
+    
+}
+
+export async function alterarSenha(req:Request,res:Response,next:NextFunction) {
+    try{
+        const id = req.usuario.id 
+        const {senhaNova} = req.body
+
+        const resultado = await usuarioService.alterarSenha(senhaNova,id)
+
+        if(resultado.affectedRows === 0){
+            throw new Error("Erro interno do servidor");    
+        }
+        
+        res.clearCookie("reauthToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax"
+        });
+
+        res.status(200).json({
+            mensagem:"Senha auterada com sucesso"
+        })
+
+    }catch(error){
+        if(error instanceof AppError){
+            return res.status(error.statusCode).json({
+                mensagem:error.message, 
+                error:error.erros
+            })
+        }
+        return next(error);
+    }
+}
+        

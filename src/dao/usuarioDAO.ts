@@ -66,3 +66,11 @@ export async function editar(nome: string, email: string, id: number) {
 
     return resultado;
 }
+
+export async function alterarSenha(senhaNova:string,id:number) {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `update usuarios set senha = ? where id = ?`, [senhaNova, id]
+    )
+
+    return resultado
+}

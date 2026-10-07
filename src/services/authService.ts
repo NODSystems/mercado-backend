@@ -97,6 +97,10 @@ export async function login(email:string, senha:string){
             throw new AppError("Email ou senha invalidos",400);
         }
 
+        if(usuario.status === false){
+            throw new AppError("Usuario inativo", 403); 
+        }
+
 
        const secret = process.env.JWT_SECRET;
 
@@ -162,4 +166,96 @@ export async function editar(nome:string,email:string,id:number) {
 
      await usuarioDAO.editar(nome,email,id)
   
+}
+
+
+export async function reauth(senhaAtual:string,id:number) {
+
+      if(!id){
+            throw new AppError("ID não informado", 400);
+        }
+
+        if(!senhaAtual){
+            throw new AppError("Senha atual é obrigatória", 400);
+        }
+
+        const usuarios = await usuarioDAO.me(id); 
+
+        if(usuarios.length === 0){
+            throw new AppError("Usuário não encontrado", 404);
+        }
+
+        const usuario =  usuarios[0]
+
+        if(!usuario.senha){
+            throw new AppError("Usuário sem senha cadastrada", 500);
+        }
+
+        const senhaValida = await compararSenhas(
+            senhaAtual,
+            usuario.senha
+        );
+    
+        if(!senhaValida){ 
+            throw new AppError("Senha atual inválida", 401);
+        }
+
+        const secret = process.env.JWT_SECRET;
+
+        if(!secret){
+            throw new Error("JWT_SECRET não configurado");
+        }
+
+        const reauthToken = jwt.sign(
+            {
+                id: usuario.id,
+                tipo: "REAUTH"
+            },
+            secret,
+            {
+                expiresIn: "5m"
+            }
+        );
+
+        return reauthToken
+}
+
+
+export async function alterarSenha(senhaNova:string,id:number) {
+        
+        if(!id){
+            throw new AppError("ID não informado", 400);
+        }
+
+        if(!senhaNova){
+            throw new AppError("Nova senha é obrigatoria para auteraçao", 400);
+        }
+
+        if(senhaNova.length < 8){
+            throw new AppError("Senha deve ter no mínimo 8 caracteres", 400); 
+        }
+
+        const usuarios = await usuarioDAO.me(id)
+
+        if(usuarios.length === 0){
+            throw new AppError("Usuário não encontrado", 404);
+        }
+
+        const usuario = usuarios[0]; 
+
+        if(!usuario.senha){
+            throw new AppError("Usuário sem senha cadastrada", 500);
+        }
+
+        const senhaValida = await compararSenhas(senhaNova,usuario.senha);
+
+        if (senhaValida) {
+            throw new AppError("A nova senha já foi utilizada", 400);
+        }
+
+        const senha = await criptografar(senhaNova)
+
+        const resultado = await usuarioDAO.alterarSenha(senha,id);
+
+        return resultado 
 }
