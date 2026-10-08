@@ -1,6 +1,9 @@
 import * as usuarioDAO from "../dao/usuarioDAO";
 import { criptografar, compararSenhas } from "../utils/senhaUtil"
 import * as sessionService from "./sessionService";
+import { gerarTokenEmail } from "../utils/tokenEmailUtil";
+import * as verificacaoEmailDAO from "../dao/verificacaoEmailDAO";
+import { enviarEmail } from "./emailService";
 // Importando a biblioteca responsável por criar e verificar tokens JWT
 import jwt from 'jsonwebtoken';
 
@@ -74,7 +77,39 @@ export async function criar(nome: string, email: string, senha: string) {
         senhaHash
     );
 
+    // Gera o token de confirmação
+    const { token, tokenHash } = gerarTokenEmail();
+
+    // Salva o hash do token no banco
+
+    await verificacaoEmailDAO.salvarToken(
+        resultado.insertId,
+        tokenHash
+    );
+
+    // Monta o link de confirmação
+    const linkConfirmacao =
+        `http://localhost:3333/auth/verificar-email?token=${token}`;
+
+    // Envia o e-mail de confirmação
+    await enviarEmail(
+        emailNormalizado,
+        "Confirme seu e-mail - NODSystems",
+        `Olá, ${nome.trim()}!
+
+Bem-vindo ao NODSystems!
+
+Clique no link abaixo para confirmar seu e-mail:
+
+${linkConfirmacao}
+
+Este link expira em 30 minutos.
+
+Se você não realizou esse cadastro, ignore esta mensagem.`
+    );
+
     return resultado;
+
 }
 
 export async function login(email: string, senha: string, userAgent?: string) {
@@ -117,7 +152,13 @@ export async function login(email: string, senha: string, userAgent?: string) {
     if (usuario.status === false) {
         throw new AppError("Usuario inativo", 403);
     }
-
+    // Impede login antes da confirmação do e-mail
+    if (!usuario.email_verificado) {
+        throw new AppError(
+            "Confirme seu e-mail antes de realizar o login",
+            403
+        );
+    }
 
     const secret = process.env.JWT_SECRET;
 
@@ -298,4 +339,43 @@ export async function alterarSenha(senhaNova: string, id: number) {
     const resultado = await usuarioDAO.alterarSenha(senha, id);
 
     return resultado
+}
+
+export async function verificarEmail(token: string) {
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+        throw new AppError("Token inválido", 400);
+    }
+
+    // Gera o hash do token recebido
+    const { createHash } = await import("node:crypto");
+
+    const tokenHash = createHash("sha256")
+        .update(token)
+        .digest("hex");
+
+    // Procura o token no banco
+    const registro = await verificacaoEmailDAO.buscarToken(tokenHash);
+
+    if (!registro) {
+        throw new AppError("Token inválido", 400);
+    }
+
+    // Verifica se o token expirou
+
+    // Verifica se o token expirou
+    if (new Date(registro.expira_em).getTime() <= Date.now()) {
+        throw new AppError("Token expirado", 400);
+    }
+
+    // Confirma o e-mail e invalida o token utilizado
+    const confirmado = await verificacaoEmailDAO.confirmarEmail(tokenHash);
+
+    if (!confirmado) {
+        throw new AppError("Token inválido, expirado ou já utilizado", 400);
+    }
+
+    return {
+        mensagem: "E-mail confirmado com sucesso!"
+    };
+
 }

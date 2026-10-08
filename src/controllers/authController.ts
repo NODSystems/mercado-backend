@@ -232,4 +232,31 @@ export async function listarSessoes(req: Request, res: Response, next: NextFunct
         }
         return next(error);
     }
+
 }
+
+export async function verificarEmail(
+    req: Request,
+    res: Response,
+    next: NextFunction
+) {
+    try {
+        // Recebe o token enviado pelo link do e-mail
+        const token = req.query.token;
+
+        // Verifica se o token foi informado corretamente
+        if (typeof token !== "string") {
+            throw new AppError("Token não informado ou inválido", 400);
+        }
+
+        // Chama o service para validar e confirmar o e-mail
+        const resultado = await usuarioService.verificarEmail(token);
+
+        // Retorna a confirmação para o usuário
+        return res.status(200).json(resultado);
+
+    } catch (error) {
+        return next(error);
+    }
+}
+
