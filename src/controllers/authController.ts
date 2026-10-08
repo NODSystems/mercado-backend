@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import * as usuarioService from "../services/authService";
 import { AppError } from "../config/AppError";
+import * as sessionService from "../services/sessionService";
 
 export async function criarUsuario(req: Request, res: Response, next: NextFunction) {
     try {
@@ -36,7 +37,9 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     try {
         const { email, senha } = req.body
 
-        const token = await usuarioService.login(email, senha)
+        const user_agent = req.headers["user-agent"]
+
+        const token = await usuarioService.login(email, senha, user_agent)
 
 
         // Criando o cookie "token" contendo o JWT e enviando-o para o navegador
@@ -66,6 +69,9 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
 export async function logout(req: Request, res: Response, next: NextFunction) {
     try {
+
+        await sessionService.revogar(req.usuario.sessionId);
+
         res.clearCookie("token", {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
@@ -195,6 +201,27 @@ export async function alterarSenha(req: Request, res: Response, next: NextFuncti
         res.status(200).json({
             mensagem: "Senha auterada com sucesso"
         })
+
+    } catch (error: any) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            })
+        }
+        return next(error);
+    }
+}
+
+export async function listarSessoes(req: Request, res: Response, next: NextFunction) {
+    try {
+
+        const id = req.usuario.id
+
+        const sessoes = await sessionService.listar(id)
+
+        return res.status(200).json(sessoes)
+
 
     } catch (error: any) {
         if (error instanceof AppError) {

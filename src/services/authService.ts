@@ -1,6 +1,6 @@
 import * as usuarioDAO from "../dao/usuarioDAO";
 import { criptografar, compararSenhas } from "../utils/senhaUtil"
-
+import * as sessionService from "./sessionService";
 // Importando a biblioteca responsável por criar e verificar tokens JWT
 import jwt from 'jsonwebtoken';
 
@@ -77,7 +77,7 @@ export async function criar(nome: string, email: string, senha: string) {
     return resultado;
 }
 
-export async function login(email: string, senha: string) {
+export async function login(email: string, senha: string, userAgent?: string) {
 
     if (typeof email !== "string" || typeof senha !== "string") {
         throw new AppError("Email e senha são obrigatórios", 400);
@@ -124,12 +124,14 @@ export async function login(email: string, senha: string) {
     if (!secret) {
         throw new Error("JWT_SECRET não configurado");
     }
+    const sessao = await sessionService.criar(usuario.id, userAgent);
 
     const token = jwt.sign(
         {
             id: usuario.id,
             email: usuario.email,
-            tipo: usuario.tipo
+            tipo: usuario.tipo,
+            sessionId: sessao.id
         },
         secret,
         {
