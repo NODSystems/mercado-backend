@@ -3,7 +3,7 @@ import pool from "../config/database";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 import { Usuario } from "../models/usuario";
 
-export async function criar(nome: string,email: string, senha: string) {
+export async function criar(nome: string, email: string, senha: string) {
     const [resultado] = await pool.execute<ResultSetHeader>(
         `INSERT INTO usuarios (nome, email, senha) VALUES (?, ?, ?)`,
         [nome, email, senha]
@@ -12,7 +12,7 @@ export async function criar(nome: string,email: string, senha: string) {
     return resultado;
 }
 
-export async function buscarPorEmail(email: string,id?: number): Promise<Usuario | null> {
+export async function buscarPorEmail(email: string, id?: number): Promise<Usuario | null> {
 
     let sql = `SELECT * FROM usuarios WHERE email = ?`;
 
@@ -60,14 +60,17 @@ export async function me(id: number): Promise<Usuario[]> {
     return rows.map((row) => new Usuario(row));
 }
 
-export async function editar(nome: string, email: string, id: number) {
+export async function editar(nome: string, id: number) {
     const [resultado] = await pool.execute<ResultSetHeader>(
-        `UPDATE usuarios SET nome = ?, email = ? WHERE id = ?`, [nome, email, id]);
+        "UPDATE usuarios SET nome = ? WHERE id = ?",
+        [nome, id]
+    );
 
+    return resultado;
     return resultado;
 }
 
-export async function alterarSenha(senhaNova:string,id:number) {
+export async function alterarSenha(senhaNova: string, id: number) {
     const [resultado] = await pool.execute<ResultSetHeader>(
         `update usuarios set senha = ? where id = ?`, [senhaNova, id]
     )

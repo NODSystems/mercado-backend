@@ -70,7 +70,10 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 export async function logout(req: Request, res: Response, next: NextFunction) {
     try {
 
-        await sessionService.revogar(req.usuario.sessionId);
+        const sessionId = req.usuario.sessionId
+        const id = req.usuario.id
+
+        await sessionService.revogar(sessionId, id);
 
         res.clearCookie("token", {
             httpOnly: true,
@@ -125,11 +128,11 @@ export async function me(req: Request, res: Response, next: NextFunction) {
 
 export async function editar(req: Request, res: Response, next: NextFunction) {
     try {
-        const { nome, email } = req.body
+        const { nome } = req.body
 
         const id = req.usuario.id
 
-        const resultado = await usuarioService.editar(nome, email, id)
+        const resultado = await usuarioService.editar(nome, id)
 
         if (resultado.affectedRows === 0) {
             throw new Error("Erro interno do servidor");
@@ -215,44 +218,34 @@ export async function alterarSenha(req: Request, res: Response, next: NextFuncti
 
 export async function listarSessoes(req: Request, res: Response, next: NextFunction) {
     try {
+        const id = req.usuario.id;
 
-        const id = req.usuario.id
+        const sessoes = await sessionService.listar(id);
 
-        const sessoes = await sessionService.listar(id)
-
-        return res.status(200).json(sessoes)
-
+        return res.status(200).json(sessoes);
 
     } catch (error: any) {
         if (error instanceof AppError) {
             return res.status(error.statusCode).json({
                 mensagem: error.message,
                 erros: error.erros
-            })
+            });
         }
+
         return next(error);
     }
-
 }
 
-export async function verificarEmail(
-    req: Request,
-    res: Response,
-    next: NextFunction
-) {
+export async function verificarEmail(req: Request, res: Response, next: NextFunction) {
     try {
-        // Recebe o token enviado pelo link do e-mail
         const token = req.query.token;
 
-        // Verifica se o token foi informado corretamente
         if (typeof token !== "string") {
             throw new AppError("Token não informado ou inválido", 400);
         }
 
-        // Chama o service para validar e confirmar o e-mail
         const resultado = await usuarioService.verificarEmail(token);
 
-        // Retorna a confirmação para o usuário
         return res.status(200).json(resultado);
 
     } catch (error) {
@@ -260,3 +253,124 @@ export async function verificarEmail(
     }
 }
 
+export async function sessoes_logout_todas(req: Request, res: Response, next: NextFunction) {
+    try {
+        const id = req.usuario.id;
+
+        const resultado = await sessionService.revogarTodas(id);
+
+        if (resultado.affectedRows === 0) {
+            throw new AppError(
+                "Erro ao encerrar sessões",
+                400
+            );
+        }
+
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax"
+        });
+
+        res.clearCookie("reauthToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax"
+        });
+
+        return res.status(200).json({
+            mensagem: "Usuário deslogado com sucesso"
+        });
+
+    } catch (error: any) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            });
+        }
+
+        return next(error);
+    }
+}
+
+export async function desativarSessao(req: Request, res: Response, next: NextFunction) {
+    try {
+        const id = String(req.params.id);
+        const userId = req.usuario.id
+        const sessaoAtual = id === req.usuario.sessionId;
+
+        await sessionService.revogar(id, userId);
+
+        if (sessaoAtual) {
+            res.clearCookie("token", {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax"
+            });
+
+            res.clearCookie("reauthToken", {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax"
+            });
+        }
+
+        return res.status(200).json({
+            mensagem: sessaoAtual
+                ? "Sessão atual desativada. Você foi desconectado."
+                : "Sessão desativada com sucesso."
+        });
+
+    } catch (error) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            })
+        }
+        return (next)
+    }
+}
+
+
+export async function removerSessao(req: Request, res: Response, next: NextFunction) {
+    try {
+        const id = String(req.params.id)
+        const userId = req.usuario.id
+        const sessaoAtual = id === req.usuario.sessionId;
+
+        await sessionService.apagarSessao(id, userId);
+
+        if (sessaoAtual) {
+            res.clearCookie("token", {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax"
+            });
+
+            res.clearCookie("reauthToken", {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax"
+            });
+        }
+
+        return res.status(200).json({
+            mensagem: sessaoAtual
+                ? "Sessão atual apagada. Você foi desconectado."
+                : "Sessão apagada com sucesso."
+        });
+
+
+
+    } catch (error) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            });
+        }
+
+    }
+}

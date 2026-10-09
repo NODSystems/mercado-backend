@@ -20,11 +20,7 @@ function verificarToken(token: string): PayloadToken {
     return jwt.verify(token, secret) as PayloadToken;
 }
 
-export async function authMiddleware(
-    req: Request,
-    res: Response,
-    next: NextFunction
-) {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
 
     const token = req.cookies.token;
 
@@ -39,7 +35,8 @@ export async function authMiddleware(
         const decoded = verificarToken(token);
 
         const sessoes = await sessionDAO.buscarPorId(
-            decoded.sessionId
+            decoded.sessionId, 
+            decoded.id
         );
 
         if (sessoes.length === 0) {

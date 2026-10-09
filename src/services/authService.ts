@@ -209,12 +209,12 @@ export async function me(id: number) {
     return usuario
 }
 
-export async function editar(nome: string, email: string, id: number) {
-    if (typeof nome !== "string" || typeof email !== "string") {
+export async function editar(nome: string, id: number) {
+    if (typeof nome !== "string") {
         throw new AppError("Nome e email são obrigatórios", 400);
     }
 
-    if (!nome.trim() || !email.trim()) {
+    if (!nome.trim()) {
         throw new AppError("Todos os dados são obrigatorios", 400);
     }
 
@@ -222,21 +222,8 @@ export async function editar(nome: string, email: string, id: number) {
         throw new AppError("Nome deve ter mais de 3 letras", 400);
     }
 
-    const emailNormalizado = email.trim().toLowerCase();
 
-    const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!formatoEmail.test(emailNormalizado)) {
-        throw new AppError("Email invalido", 400)
-    }
-
-    const emailVerificado = await usuarioDAO.buscarPorEmail(emailNormalizado, id)
-
-    if (emailVerificado) {
-        throw new AppError("email já cadastrado", 400);
-    }
-
-    const resultado = await usuarioDAO.editar(nome.trim(), emailNormalizado, id)
+    const resultado = await usuarioDAO.editar(nome.trim(), id)
 
     return resultado
 }

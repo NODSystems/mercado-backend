@@ -1,6 +1,7 @@
-// mportando o Express
-import express from 'express';
-//Importando funçoes
+// Importando o Express
+import express from "express";
+
+// Importando funções
 import {
     criarUsuario,
     login,
@@ -10,36 +11,47 @@ import {
     reauth,
     alterarSenha,
     listarSessoes,
-    verificarEmail
+    verificarEmail,
+    sessoes_logout_todas,
+    desativarSessao,
+    removerSessao
 } from "../controllers/authController";
-//Importando authMiddleware.js
-import { authMiddleware } from '../middlewares/authMiddleware'
-import { reauthMiddleware } from "../middlewares/reauthMiddleware"
+
+// Importando middlewares
+import { authMiddleware } from "../middlewares/authMiddleware";
+import { reauthMiddleware } from "../middlewares/reauthMiddleware";
+
 // Configurações
-// Extraindo o express.Router
 const router = express.Router();
 
-//Rotas 
-//rota de cadastro 
+// Rotas
+
+// Cadastro
 router.post("/cadastrar", criarUsuario);
-//rota de login 
+// Login
 router.post("/login", login);
-//rota de logout 
+// Logout da sessão atual
 router.post("/logout", authMiddleware, logout);
-//rota para pegar os dados do usuário, serve para o front-end conferir se o usuario esta logado 
+// Dados do usuário
 router.get("/me", authMiddleware, me);
-//rota para editar dados do perfil nome , email 
+// Editar dados do perfil
 router.put("/editar", authMiddleware, editar);
-
-//rota para realtenticaçao nessesaria para alterar a senha 
+// Reautenticação
 router.post("/reauth", authMiddleware, reauth);
-//rota para mudar a senha 
+// Alterar senha
 router.put("/alterar-senha", authMiddleware, reauthMiddleware, alterarSenha);
+// Listar sessões
+router.get("/sessoes", authMiddleware, listarSessoes);
+// Logout de todas as sessões
+router.post("/sessoes/logout-todas", authMiddleware, sessoes_logout_todas);
+// Desativar sessao 
+router.post("/sessoes/desativar/:id", authMiddleware, desativarSessao);
+// Rota para deletar sessao 
+router.delete("/sessoes/:id",authMiddleware,removerSessao);
 
-//rota mostrar sessao 
-router.get("/sessao", authMiddleware, listarSessoes)
-//rota para deslogar todas as sessoes 
-// Rota para confirmar o e-mail do usuário
+
+// Verificar e-mail
 router.get("/verificar-email", verificarEmail);
-//deletar sessao da lista (deixando apenas a atual)
-export default router
+
+
+export default router;
