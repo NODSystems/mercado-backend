@@ -53,5 +53,8 @@ router.delete("/sessoes/:id",authMiddleware,removerSessao);
 // Verificar e-mail
 router.get("/verificar-email", verificarEmail);
 
+// Reenviar e-mail caso o usuario ainda não tiver comfirmado ele.
+//router.post("/reenviar-verificacao",reenviarVerificacao);
+
 
 export default router;

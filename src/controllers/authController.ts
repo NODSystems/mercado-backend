@@ -14,9 +14,8 @@ export async function criarUsuario(req: Request, res: Response, next: NextFuncti
         }
 
         return res.status(201).json({
-            mensagem: "Usuario criado com sucesso",
-
-        })
+            mensagem: "Usuário criado com sucesso! Enviamos um e-mail de verificação para o endereço informado no cadastro."
+        });
 
     } catch (error: any) {
 
@@ -244,9 +243,13 @@ export async function verificarEmail(req: Request, res: Response, next: NextFunc
             throw new AppError("Token não informado ou inválido", 400);
         }
 
-        const resultado = await usuarioService.verificarEmail(token);
+        await usuarioService.verificarEmail(token);
 
-        return res.status(200).json(resultado);
+    
+
+        return res.redirect(
+            "http://localhost:5173/login?verificado=true"
+        );
 
     } catch (error) {
         return next(error);
