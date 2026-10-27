@@ -1,0 +1,329 @@
+
+import pool from "../config/database";
+import { RowDataPacket, ResultSetHeader } from "mysql2";
+import { PoolConnection } from "mysql2/promise";
+import { Empresa } from "../models/empresa";
+import { AppError } from "../config/AppError";
+
+export interface DadosEmpresa {
+    razao_social: string;
+    nome_fantasia?: string | null;
+    cnpj?: string | null;
+    tipo_negocio: string;
+    telefone: string;
+    email_comercial: string;
+    cep: string;
+    estado: string;
+    cidade: string;
+    rua: string;
+    numero: string;
+}
+
+export interface EmpresaResumo extends RowDataPacket {
+    id: number;
+    razao_social: string;
+    nome_fantasia: string | null;
+    status: "ATIVA" | "SUSPENSA";
+    cargo: "PROPRIETARIO" | "ADMINISTRADOR" | "FUNCIONARIO";
+}
+
+interface ContagemEmpresas extends RowDataPacket {
+    total: number;
+}
+
+interface StatusEmpresa extends RowDataPacket {
+    status: "ATIVA" | "SUSPENSA";
+}
+
+// Criar empresa, vínculo do proprietário e assinatura gratuita.
+export async function criar(
+    dados: DadosEmpresa,
+    usuarioId: number,
+    limiteEmpresasFree: number
+): Promise<number> {
+    const conexao: PoolConnection = await pool.getConnection();
+
+    try {
+        await conexao.beginTransaction();
+
+        // Bloquear o registro do usuário durante a verificação
+        // do limite, serializando as criações desse usuário.
+        const [usuarios] = await conexao.execute<RowDataPacket[]>(
+            `SELECT id
+             FROM usuarios
+             WHERE id = ?
+             FOR UPDATE`,
+            [usuarioId]
+        );
+
+        if (usuarios.length === 0) {
+            throw new AppError("Usuário não encontrado", 404);
+        }
+
+        // Contar as empresas gratuitas de propriedade do usuário.
+        const [contagem] = await conexao.execute<ContagemEmpresas[]>(
+            `SELECT COUNT(DISTINCT e.id) AS total
+             FROM empresas e
+             INNER JOIN usuarios_empresas ue
+                 ON ue.empresa_id = e.id
+             INNER JOIN planos p
+                 ON p.id = e.plano_id
+             WHERE ue.usuario_id = ?
+               AND ue.cargo = 'PROPRIETARIO'
+               AND p.slug = 'gratuito'`,
+            [usuarioId]
+        );
+
+        const totalEmpresasFree = Number(contagem[0].total);
+
+        if (totalEmpresasFree >= limiteEmpresasFree) {
+            throw new AppError(
+                `Você atingiu o limite de ${limiteEmpresasFree} empresas no plano gratuito. Faça upgrade ou exclua uma empresa para liberar uma vaga.`,
+                409
+            );
+        }
+
+        // Cadastrar a empresa usando o plano gratuito (ID 1).
+        const [resultadoEmpresa] = await conexao.execute<ResultSetHeader>(
+            `INSERT INTO empresas (
+                plano_id,
+                razao_social,
+                nome_fantasia,
+                cnpj,
+                tipo_negocio,
+                telefone,
+                email_comercial,
+                cep,
+                estado,
+                cidade,
+                rua,
+                numero,
+                status
+            )
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ATIVA')`,
+            [
+                dados.razao_social,
+                dados.nome_fantasia ?? null,
+                dados.cnpj ?? null,
+                dados.tipo_negocio,
+                dados.telefone,
+                dados.email_comercial,
+                dados.cep,
+                dados.estado,
+                dados.cidade,
+                dados.rua,
+                dados.numero
+            ]
+        );
+
+        const empresaId = resultadoEmpresa.insertId;
+
+        // Vincular o usuário como proprietário.
+        await conexao.execute<ResultSetHeader>(
+            `INSERT INTO usuarios_empresas (
+                usuario_id,
+                empresa_id,
+                cargo
+            )
+            VALUES (?, ?, 'PROPRIETARIO')`,
+            [usuarioId, empresaId]
+        );
+
+        // Criar a assinatura gratuita.
+        await conexao.execute<ResultSetHeader>(
+            `INSERT INTO assinaturas (
+                empresa_id,
+                plano_id,
+                status
+            )
+            VALUES (?, 1, 'ativa')`,
+            [empresaId]
+        );
+
+        await conexao.commit();
+
+        return empresaId;
+    } catch (erro) {
+        await conexao.rollback();
+
+        if (erro instanceof AppError) {
+            throw erro;
+        }
+
+        console.error("Erro ao criar empresa no DAO:", erro);
+        throw erro;
+    } finally {
+        conexao.release();
+    }
+}
+
+// Listar dados resumidos das empresas às quais o usuário está vinculado,
+// incluindo o cargo específico dele em cada empresa.
+export async function listarPorUsuario(
+    usuarioId: number
+): Promise<EmpresaResumo[]> {
+    const [rows] = await pool.execute<EmpresaResumo[]>(
+        `SELECT
+            e.id,
+            e.razao_social,
+            e.nome_fantasia,
+            e.status,
+            ue.cargo
+         FROM empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         WHERE ue.usuario_id = ?
+         ORDER BY e.data_criacao DESC`,
+        [usuarioId]
+    );
+
+    return rows;
+}
+
+// Buscar os dados completos de uma empresa vinculada ao usuário.
+export async function buscarPorUsuario(
+    empresaId: number,
+    usuarioId: number
+): Promise<Empresa | null> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+        `SELECT e.*
+         FROM empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         WHERE e.id = ?
+           AND ue.usuario_id = ?
+         LIMIT 1`,
+        [empresaId, usuarioId]
+    );
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    return new Empresa(rows[0]);
+}
+
+// Editar somente se o usuário for proprietário da empresa.
+export async function editar(
+    empresaId: number,
+    usuarioId: number,
+    dados: DadosEmpresa
+): Promise<boolean> {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `UPDATE empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         SET
+             e.razao_social = ?,
+             e.nome_fantasia = ?,
+             e.cnpj = ?,
+             e.tipo_negocio = ?,
+             e.telefone = ?,
+             e.email_comercial = ?,
+             e.cep = ?,
+             e.estado = ?,
+             e.cidade = ?,
+             e.rua = ?,
+             e.numero = ?
+         WHERE e.id = ?
+           AND ue.usuario_id = ?
+           AND ue.cargo = 'PROPRIETARIO'`,
+        [
+            dados.razao_social,
+            dados.nome_fantasia ?? null,
+            dados.cnpj ?? null,
+            dados.tipo_negocio,
+            dados.telefone,
+            dados.email_comercial,
+            dados.cep,
+            dados.estado,
+            dados.cidade,
+            dados.rua,
+            dados.numero,
+            empresaId,
+            usuarioId
+        ]
+    );
+
+    if (resultado.affectedRows > 0) {
+        return true;
+    }
+
+    // O UPDATE pode não alterar linhas porque os dados são iguais.
+    // Nesse caso, confirmar se o solicitante é o proprietário.
+    const [vinculos] = await pool.execute<RowDataPacket[]>(
+        `SELECT 1
+         FROM usuarios_empresas
+         WHERE empresa_id = ?
+           AND usuario_id = ?
+           AND cargo = 'PROPRIETARIO'
+         LIMIT 1`,
+        [empresaId, usuarioId]
+    );
+
+    return vinculos.length > 0;
+}
+
+// Excluir somente se o usuário for proprietário.
+// Exclusões relacionadas dependem das FKs e regras do banco.
+export async function apagar(
+    empresaId: number,
+    usuarioId: number
+): Promise<boolean> {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `DELETE e
+         FROM empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         WHERE e.id = ?
+           AND ue.usuario_id = ?
+           AND ue.cargo = 'PROPRIETARIO'`,
+        [empresaId, usuarioId]
+    );
+
+    return resultado.affectedRows > 0;
+}
+
+// Contar empresas gratuitas pertencentes ao usuário.
+export async function contarEmpresasFreePorUsuario(
+    usuarioId: number
+): Promise<number> {
+    const [rows] = await pool.execute<ContagemEmpresas[]>(
+        `SELECT COUNT(DISTINCT e.id) AS total
+         FROM empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         INNER JOIN planos p
+             ON p.id = e.plano_id
+         WHERE ue.usuario_id = ?
+           AND ue.cargo = 'PROPRIETARIO'
+           AND p.slug = 'gratuito'`,
+        [usuarioId]
+    );
+
+    return Number(rows[0].total);
+}
+
+
+
+export async function buscarStatusPorUsuario(
+    empresaId: number,
+    usuarioId: number
+): Promise<"ATIVA" | "SUSPENSA" | null> {
+    const [rows] = await pool.execute<StatusEmpresa[]>(
+        `SELECT e.status
+         FROM empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         WHERE e.id = ?
+           AND ue.usuario_id = ?
+         LIMIT 1`,
+        [empresaId, usuarioId]
+    );
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    return rows[0].status;
+}

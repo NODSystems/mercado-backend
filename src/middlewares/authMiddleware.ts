@@ -2,40 +2,70 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import * as sessionDAO from "../dao/sessionDAO";
 
+export type TipoUsuario = "DONO" | "ADMIN";
+
 export interface PayloadToken {
     id: number;
     email: string;
-    tipo: string;
+    tipo: TipoUsuario;
     sessionId: string;
 }
 
 function verificarToken(token: string): PayloadToken {
-
     const secret = process.env.JWT_SECRET;
 
     if (!secret) {
         throw new Error("JWT_SECRET não configurado");
     }
 
-    return jwt.verify(token, secret) as PayloadToken;
+    const decoded: unknown = jwt.verify(token, secret);
+
+    if (
+        typeof decoded !== "object" ||
+        decoded === null ||
+        !("id" in decoded) ||
+        !("email" in decoded) ||
+        !("tipo" in decoded) ||
+        !("sessionId" in decoded)
+    ) {
+        throw new Error("Payload inválido");
+    }
+
+    const payload = decoded as Record<string, unknown>;
+
+    if (
+        typeof payload.id !== "number" ||
+        !Number.isSafeInteger(payload.id) ||
+        payload.id <= 0 ||
+        typeof payload.email !== "string" ||
+        !["DONO", "ADMIN"].includes(payload.tipo as string) ||
+        typeof payload.sessionId !== "string" ||
+        payload.sessionId.trim() === ""
+    ) {
+        throw new Error("Payload inválido");
+    }
+
+    return payload as unknown as PayloadToken;
 }
 
-export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
+export async function authMiddleware(
+    req: Request,
+    res: Response,
+    next: NextFunction
+) {
+    const token = req.cookies?.token;
 
-    const token = req.cookies.token;
-
-    if (!token) {
+    if (!token || typeof token !== "string") {
         return res.status(401).json({
             mensagem: "Não autenticado"
         });
     }
 
     try {
-
         const decoded = verificarToken(token);
 
         const sessoes = await sessionDAO.buscarPorId(
-            decoded.sessionId, 
+            decoded.sessionId,
             decoded.id
         );
 
@@ -53,7 +83,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
             });
         }
 
-        if (new Date(sessao.expires_at) < new Date()) {
+        if (new Date(sessao.expires_at).getTime() <= Date.now()) {
             return res.status(401).json({
                 mensagem: "Sessão expirada"
             });
@@ -61,9 +91,14 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 
         req.usuario = decoded;
 
-        next();
-
+        return next();
     } catch (error) {
+        if (
+            error instanceof Error &&
+            error.message === "JWT_SECRET não configurado"
+        ) {
+            return next(error);
+        }
 
         return res.status(401).json({
             mensagem: "Token inválido ou expirado"

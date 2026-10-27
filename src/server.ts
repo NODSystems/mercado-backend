@@ -10,6 +10,8 @@
     import cookieParser from "cookie-parser";
 // Importando as rotas
     import authRoutes from "./routes/authRoutes";
+    import empresaRoutes from "./routes/empresaRoutes"
+    
 //impotando Middleware
     import { errorMiddleware } from "./middlewares/errorMiddleware";
 
@@ -34,7 +36,7 @@
         });
     // Rotas de autenticação
         app.use("/auth", authRoutes);
-
+        app.use("/empresas", empresaRoutes);
 
 // adicionando Middleware
     app.use(errorMiddleware);
