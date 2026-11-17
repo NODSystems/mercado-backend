@@ -26,78 +26,27 @@ Backend do **NODSystems**, um SaaS de gestão para mercados locais.
 
 O projeto utiliza **MySQL 8.0**.
 
-Para criar o banco e as tabelas de usuários e verificação de e-mail, execute:
+O arquivo `database.sql` cria o banco `noddatabase`, todas as tabelas e os dados iniciais (plano gratuito, cargos padrão e permissões). Ele pode ser executado mais de uma vez sem apagar dados:
 
-```sql
-CREATE DATABASE IF NOT EXISTS noddatabase
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_0900_ai_ci;
-
-USE noddatabase;
-
-CREATE TABLE usuarios (
-    id INT NOT NULL AUTO_INCREMENT,
-    nome VARCHAR(120) NOT NULL,
-    email VARCHAR(120) NOT NULL,
-    senha VARCHAR(255) NOT NULL,
-    tipo ENUM('ADMIN', 'DONO') NOT NULL DEFAULT 'DONO',
-    status TINYINT(1) NOT NULL DEFAULT 1,
-    email_verificado BOOLEAN NOT NULL DEFAULT FALSE,
-    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    data_atualizacao DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
-
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_usuarios_email (email)
-) ENGINE=InnoDB
-DEFAULT CHARSET=utf8mb4
-COLLATE=utf8mb4_0900_ai_ci;
-
-CREATE TABLE verificacao_email (
-    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    usuario_id INT NOT NULL,
-    token_hash CHAR(64) NOT NULL UNIQUE,
-    expira_em DATETIME NOT NULL,
-    criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
-
-    FOREIGN KEY (usuario_id)
-        REFERENCES usuarios(id)
-        ON DELETE CASCADE
-);
+```bash
+mysql -u root -p < database.sql
 ```
 
-### Estrutura da tabela `usuarios`
+Tabelas criadas:
 
+| Grupo | Tabelas |
+|-------|---------|
+| Usuários e autenticação | `usuarios`, `sessions`, `verificacao_email` |
+| Planos e cobrança | `planos`, `assinaturas`, `pagamentos` |
+| Empresas | `empresas`, `usuarios_empresas` |
+| Cargos e permissões | `cargos`, `permissoes`, `cargos_permissoes` |
+| Funcionários | `funcionarios`, `convites_empresa` |
 
-### Estrutura da tabela `usuarios`
-
-| Campo              | Tipo         | Descrição                           |
-|--------------------|--------------|-------------------------------------|
-| `id`               | INT          | Identificador único do usuário      |
-| `nome`             | VARCHAR(120) | Nome do usuário                     |
-| `email`            | VARCHAR(120) | E-mail único do usuário             |
-| `senha`            | VARCHAR(255) | Senha armazenada em formato hash    |
-| `tipo`             | ENUM         | Tipo de usuário: `ADMIN` ou `DONO`  |
-| `status`           | TINYINT(1)   | Indica se o usuário está ativo      |
-| `email_verificado` | BOOLEAN      | Indica se confirmou o e-mail        |
-| `data_criacao`     | DATETIME     | Data de criação do usuário          |
-| `data_atualizacao` | DATETIME     | Data da última atualização          |
-
-### Estrutura da tabela `verificacao_email`
-
-| Campo        | Tipo     | Descrição                         |
-|--------------|----------|-----------------------------------|
-| `id`         | INT      | Identificador único do registro   |
-| `usuario_id` | INT      | ID do usuário associado           |
-| `token_hash` | CHAR(64) | Hash SHA-256 do token             |
-| `expira_em`  | DATETIME | Data de expiração do token        |
-| `criado_em`  | DATETIME | Data de criação do registro       |
-
+**Importante:** não versione dumps com dados reais (usuários, senhas, sessões). Mudanças na estrutura devem ser feitas no `database.sql`.
 
 ### Gerenciamento de sessões
 
-O backend possui gerenciamento de sessões para autenticação de usuários.
-
-**Observação:** o SQL das tabelas de sessões ainda precisa ser adicionado após conferir a estrutura utilizada no projeto.
+Cada login cria uma sessão de 7 dias na tabela `sessions`. O cookie `token` dura o mesmo tempo, e a cada requisição o backend confere no banco se a sessão continua ativa, então logout e revogação valem imediatamente.
 
 ## Variáveis de Ambiente
 
@@ -105,6 +54,10 @@ Crie um arquivo `.env` na raiz do backend, utilizando o `.env.example` como refe
 
 ```env
 PORT=3333
+NODE_ENV=development
+
+FRONTEND_URL=http://localhost:5173
+API_URL=http://localhost:3333
 
 DB_HOST=localhost
 DB_USER=root
@@ -125,6 +78,9 @@ SMTP_PASS=sua_senha_de_app
 | Variável       | Descrição                      |
 |----------------|--------------------------------|
 | `PORT`         | Porta do servidor              |
+| `NODE_ENV`     | `production` ativa cookies seguros (HTTPS) |
+| `FRONTEND_URL` | Endereço do frontend (CORS, convites e redirecionamentos) |
+| `API_URL`      | Endereço público da API (link de verificação de e-mail) |
 | `DB_HOST`      | Endereço do MySQL              |
 | `DB_USER`      | Usuário do MySQL               |
 | `DB_PASSWORD`  | Senha do MySQL                 |
@@ -184,16 +140,22 @@ O link expira após **30 minutos** e não pode ser reutilizado depois da confirm
 
 Enquanto o e-mail não for confirmado, a API bloqueia o login com o status **403 Forbidden**.
 
+Se o link expirar ou o e-mail não chegar, o usuário pode pedir um novo:
+
+`POST /auth/reenviar-verificacao` com `{ "email": "..." }`
+
+A resposta é sempre a mesma, exista ou não o e-mail, para não revelar quem está cadastrado. É preciso esperar 60 segundos entre dois pedidos, e cada reenvio invalida os links anteriores.
+
 Os tokens são gerados com Node.js Crypto, e apenas seus hashes SHA-256 são armazenados no MySQL.
 
 ## Próximas melhorias
 
-- [ ] Reenvio de e-mail de confirmação.
-- [ ] Tratamento de falhas no envio de e-mails.
+- [x] Reenvio de e-mail de confirmação.
+- [x] Tratamento de falhas no envio de e-mails.
 - [ ] Nova verificação após alteração do e-mail.
 - [ ] Testes completos do fluxo de autenticação.
 - [ ] Integração da confirmação com o frontend.
-- [ ] Documentação SQL das tabelas de sessões.
+- [x] Documentação SQL das tabelas de sessões.
 
 ---
 

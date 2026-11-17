@@ -1,5 +1,6 @@
 import pool from "../config/database";
 import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { AppError } from "../config/AppError";
 
 interface Convite extends RowDataPacket {
     id: number;
@@ -13,7 +14,9 @@ interface Convite extends RowDataPacket {
 }
 
 
-//cria o convite 
+// Cria o convite e prepara o cadastro do funcionário como CONVIDADO.
+// Se o funcionário já existir (convite anterior expirado/cancelado ou
+// funcionário inativo), reaproveita o registro em vez de duplicar.
 export async function criar(
     empresaId: number,
     nome: string,
@@ -23,18 +26,59 @@ export async function criar(
     tokenHash: string,
     convidadoPor: number,
     expiraEm: Date
-) {
+): Promise<number> {
     const conexao = await pool.getConnection();
 
     try {
         await conexao.beginTransaction();
 
-        // Cria o funcionário como convidado
+        // Bloqueia o cadastro existente (se houver) durante o convite
+        const [funcionarios] = await conexao.execute<RowDataPacket[]>(
+            `SELECT id, status
+             FROM funcionarios
+             WHERE empresa_id = ?
+               AND email = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [empresaId, email]
+        );
+
+        const funcionarioExistente = funcionarios[0];
+
+        if (funcionarioExistente?.status === "ATIVO") {
+            throw new AppError(
+                "Esta pessoa já é funcionária ativa da empresa.",
+                409
+            );
+        }
+
+        if (funcionarioExistente) {
+            // Reaproveita o cadastro, voltando para CONVIDADO
+            await conexao.execute<ResultSetHeader>(
+                `UPDATE funcionarios
+                 SET nome = ?, telefone = ?, status = 'CONVIDADO'
+                 WHERE id = ?`,
+                [nome, telefone, funcionarioExistente.id]
+            );
+        } else {
+            // Cria o funcionário como convidado
+            await conexao.execute<ResultSetHeader>(
+                `INSERT INTO funcionarios
+                (empresa_id, nome, email, telefone, status)
+                VALUES (?, ?, ?, ?, 'CONVIDADO')`,
+                [empresaId, nome, email, telefone]
+            );
+        }
+
+        // Marca como EXPIRADO os convites pendentes que já venceram
         await conexao.execute<ResultSetHeader>(
-            `INSERT INTO funcionarios
-            (empresa_id, nome, email, telefone, status)
-            VALUES (?, ?, ?, ?, 'CONVIDADO')`,
-            [empresaId, nome, email, telefone]
+            `UPDATE convites_empresa
+             SET status = 'EXPIRADO'
+             WHERE empresa_id = ?
+               AND email = ?
+               AND status = 'PENDENTE'
+               AND expira_em <= NOW()`,
+            [empresaId, email]
         );
 
         // Registra o convite
@@ -57,15 +101,37 @@ export async function criar(
 
         await conexao.commit();
 
-        return resultado;
+        return resultado.insertId;
 
-    } catch (erro) {
+    } catch (erro: any) {
         await conexao.rollback();
+
+        // Dois convites simultâneos para o mesmo e-mail
+        if (erro?.code === "ER_DUP_ENTRY") {
+            throw new AppError(
+                "Já existe um convite em andamento para este e-mail.",
+                409
+            );
+        }
+
         throw erro;
 
     } finally {
         conexao.release();
     }
+}
+
+// Cancela um convite pendente (ex.: quando o e-mail não pôde ser enviado)
+export async function cancelar(conviteId: number) {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `UPDATE convites_empresa
+         SET status = 'CANCELADO'
+         WHERE id = ?
+           AND status = 'PENDENTE'`,
+        [conviteId]
+    );
+
+    return resultado;
 }
 
 export async function buscarPorToken(tokenHash: string): Promise<Convite | null> {

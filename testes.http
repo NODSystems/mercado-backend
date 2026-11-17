@@ -1,0 +1,279 @@
+### =====================================================================
+### Roteiro de testes manuais — NODSystems backend
+### Use com a extensão REST Client do VS Code: clique em "Send Request"
+### acima de cada bloco, na ordem. Os cookies ficam salvos entre as
+### requisições, então o login vale para os blocos seguintes.
+###
+### Antes de começar:
+###  1. mysql -u root -p < database.sql
+###  2. Preencha o .env (veja .env.example) com um SMTP que funcione
+###  3. npm run dev
+###  4. Troque os e-mails abaixo por dois e-mails reais seus
+### =====================================================================
+
+@api = http://localhost:3333
+@emailDono = seu_email_1@gmail.com
+@emailFunc = seu_email_2@gmail.com
+@senha = senha12345
+
+
+### ---------------------------------------------------------------------
+### 1. CADASTRO E VERIFICAÇÃO DE E-MAIL
+### ---------------------------------------------------------------------
+
+### 1.1 Cadastrar o dono → esperado 201, "emailEnviado": true, e-mail chega
+POST {{api}}/auth/cadastrar
+Content-Type: application/json
+
+{ "nome": "Dono Teste", "email": "{{emailDono}}", "senha": "{{senha}}" }
+
+### 1.2 Cadastro com o mesmo e-mail → esperado 400 "Este email já está cadastrado"
+POST {{api}}/auth/cadastrar
+Content-Type: application/json
+
+{ "nome": "Dono Teste", "email": "{{emailDono}}", "senha": "{{senha}}" }
+
+### 1.3 Cadastro inválido → esperado 400 com a lista de erros (nome, email, senha)
+POST {{api}}/auth/cadastrar
+Content-Type: application/json
+
+{ "nome": "Jo", "email": "email-invalido", "senha": "123" }
+
+### 1.4 Login antes de confirmar o e-mail → esperado 403
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{emailDono}}", "senha": "{{senha}}" }
+
+### 1.5 Reenviar verificação logo em seguida → esperado 429 "Aguarde X segundos"
+POST {{api}}/auth/reenviar-verificacao
+Content-Type: application/json
+
+{ "email": "{{emailDono}}" }
+
+### 1.6 Espere 1 minuto e reenvie → esperado 200 e um NOVO e-mail
+###     Depois: o link do PRIMEIRO e-mail deve levar a /login?verificado=false
+###     e o link do e-mail NOVO deve levar a /login?verificado=true
+POST {{api}}/auth/reenviar-verificacao
+Content-Type: application/json
+
+{ "email": "{{emailDono}}" }
+
+### 1.7 Reenviar para e-mail que não existe → esperado 200 com a MESMA mensagem
+###     genérica do 1.6 (não pode revelar se o e-mail existe)
+POST {{api}}/auth/reenviar-verificacao
+Content-Type: application/json
+
+{ "email": "nao.existe.123@gmail.com" }
+
+### 1.8 Cadastrar o funcionário → confirme o e-mail dele pelo link
+POST {{api}}/auth/cadastrar
+Content-Type: application/json
+
+{ "nome": "Funcionario Teste", "email": "{{emailFunc}}", "senha": "{{senha}}" }
+
+
+### ---------------------------------------------------------------------
+### 2. LOGIN E SESSÕES (logado como DONO)
+### ---------------------------------------------------------------------
+
+### 2.1 Login do dono → esperado 200. No cabeçalho Set-Cookie,
+###     o Max-Age do "token" deve ser ~604800 (7 dias), não 3600
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{emailDono}}", "senha": "{{senha}}" }
+
+### 2.2 Senha errada → esperado 400 "Email ou senha invalidos"
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{emailDono}}", "senha": "senhaErrada1" }
+
+### 2.3 Dados do usuário → esperado 200
+GET {{api}}/auth/me
+
+### 2.4 Listar sessões → esperado 200 com uma lista (array)
+GET {{api}}/auth/sessoes
+
+### 2.5 Desativar sessão que não existe → esperado 404 (antes travava)
+POST {{api}}/auth/sessoes/desativar/id-que-nao-existe
+
+### 2.6 Apagar sessão que não existe → esperado 404 (antes travava)
+DELETE {{api}}/auth/sessoes/id-que-nao-existe
+
+### 2.7 Editar nome → esperado 200
+PUT {{api}}/auth/editar
+Content-Type: application/json
+
+{ "nome": "Dono Editado" }
+
+### 2.8 Alterar senha sem reautenticar → esperado 401 "Reautenticação necessária"
+PUT {{api}}/auth/alterar-senha
+Content-Type: application/json
+
+{ "senhaNova": "novaSenha123" }
+
+### 2.9 Reautenticar → esperado 200 "Identidade confirmada"
+POST {{api}}/auth/reauth
+Content-Type: application/json
+
+{ "senhaAtual": "{{senha}}" }
+
+### 2.10 Alterar senha igual à atual → esperado 400
+PUT {{api}}/auth/alterar-senha
+Content-Type: application/json
+
+{ "senhaNova": "{{senha}}" }
+
+
+### ---------------------------------------------------------------------
+### 3. EMPRESA (logado como DONO)
+### ---------------------------------------------------------------------
+
+### 3.1 Criar empresa → esperado 201 com "empresaId". Anote o ID abaixo.
+POST {{api}}/empresas/criar
+Content-Type: application/json
+
+{
+  "razao_social": "Mercado Teste LTDA",
+  "nome_fantasia": "Mercado Teste",
+  "cnpj": "12.345.678/0001-95",
+  "tipo_negocio": "mercado",
+  "telefone": "(12) 99999-8888",
+  "email_comercial": "contato@mercadoteste.com",
+  "cep": "12500-000",
+  "estado": "SP",
+  "cidade": "Guaratinguetá",
+  "rua": "Rua das Flores",
+  "numero": "123"
+}
+
+@empresaId = 1
+
+### 3.2 Listar empresas → esperado 200 com cargo PROPRIETARIO
+GET {{api}}/empresas/listar
+
+### 3.3 Buscar a empresa → esperado 200
+GET {{api}}/empresas/buscar/{{empresaId}}
+
+### 3.4 Buscar empresa de outra pessoa / inexistente → esperado 404
+GET {{api}}/empresas/buscar/99999
+
+
+### ---------------------------------------------------------------------
+### 4. CONVITES DE FUNCIONÁRIO (logado como DONO)
+### ---------------------------------------------------------------------
+
+### 4.1 Convidar o funcionário como Vendedor (cargoId 2) → esperado 201
+###     O e-mail deve chegar com link http://localhost:5173/aceitar-convite?token=...
+###     (se aparecer "undefined" no link, falta FRONTEND_URL no .env)
+POST {{api}}/empresas/{{empresaId}}/funcionarios/convidar
+Content-Type: application/json
+
+{ "nome": "Funcionario Teste", "email": "{{emailFunc}}", "telefone": "12999999999", "cargoId": 2 }
+
+### 4.2 Convidar de novo o mesmo e-mail → esperado 409 "convite pendente"
+POST {{api}}/empresas/{{empresaId}}/funcionarios/convidar
+Content-Type: application/json
+
+{ "nome": "Funcionario Teste", "email": "{{emailFunc}}", "cargoId": 2 }
+
+### 4.3 Convidar a si mesmo (já é da empresa) → esperado 409
+POST {{api}}/empresas/{{empresaId}}/funcionarios/convidar
+Content-Type: application/json
+
+{ "nome": "Eu", "email": "{{emailDono}}", "cargoId": 2 }
+
+### 4.4 Cargo inválido → esperado 400
+POST {{api}}/empresas/{{empresaId}}/funcionarios/convidar
+Content-Type: application/json
+
+{ "nome": "Fulano", "email": "fulano@gmail.com", "cargoId": 999 }
+
+### 4.5 (Opcional) Convite expirado: rode no MySQL
+###     UPDATE convites_empresa SET expira_em = NOW() - INTERVAL 1 MINUTE WHERE status = 'PENDENTE';
+###     e repita o 4.1 → esperado 201 (antes dava erro 500), sem duplicar a linha em "funcionarios"
+
+### 4.6 (Opcional) Falha no e-mail: coloque uma SMTP_PASS errada no .env,
+###     reinicie o servidor e repita o 4.1 com outro e-mail → esperado 502.
+###     Corrija a senha, reinicie e repita → esperado 201 (não fica bloqueado 24h)
+
+
+### ---------------------------------------------------------------------
+### 5. ACEITAR CONVITE (logado como FUNCIONÁRIO)
+### ---------------------------------------------------------------------
+
+### 5.1 Login do funcionário (substitui o cookie do dono)
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{emailFunc}}", "senha": "{{senha}}" }
+
+### 5.2 Funcionário tenta convidar alguém antes de entrar na empresa → esperado 404
+POST {{api}}/empresas/{{empresaId}}/funcionarios/convidar
+Content-Type: application/json
+
+{ "nome": "X", "email": "x@gmail.com", "cargoId": 2 }
+
+### 5.3 Aceitar pelo token do e-mail → esperado 200 "Convite aceito com sucesso."
+###     Cole o token do link recebido no 4.1
+POST {{api}}/empresas/convites/aceitar
+Content-Type: application/json
+
+{ "token": "COLE_O_TOKEN_DO_EMAIL_AQUI" }
+
+### 5.4 (Alternativa ao 5.3) Aceitar pelo ID do convite → esperado 200
+POST {{api}}/empresas/convites/aceitar
+Content-Type: application/json
+
+{ "conviteId": 1 }
+
+### 5.5 Aceitar de novo → esperado 409
+POST {{api}}/empresas/convites/aceitar
+Content-Type: application/json
+
+{ "token": "COLE_O_TOKEN_DO_EMAIL_AQUI" }
+
+### 5.6 Listar empresas → a empresa aparece com cargo FUNCIONARIO
+GET {{api}}/empresas/listar
+
+### 5.7 Vendedor tenta convidar (sem permissão) → esperado 403
+POST {{api}}/empresas/{{empresaId}}/funcionarios/convidar
+Content-Type: application/json
+
+{ "nome": "Y", "email": "y@gmail.com", "cargoId": 2 }
+
+### 5.8 Vendedor tenta editar a empresa → esperado 404 (só o proprietário edita)
+PUT {{api}}/empresas/editar/{{empresaId}}
+Content-Type: application/json
+
+{
+  "razao_social": "Tentativa", "tipo_negocio": "mercado", "telefone": "12999998888",
+  "email_comercial": "a@b.com", "cep": "12500000", "estado": "SP",
+  "cidade": "X", "rua": "Y", "numero": "1"
+}
+
+
+### ---------------------------------------------------------------------
+### 6. LOGOUT
+### ---------------------------------------------------------------------
+
+### 6.1 Logout → esperado 200
+POST {{api}}/auth/logout
+
+### 6.2 Depois do logout → esperado 401
+GET {{api}}/auth/me
+
+### 6.3 Login de novo e "sair de todos os dispositivos" → esperado 200,
+###     e qualquer outra sessão aberta (outro navegador) passa a dar 401
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{emailFunc}}", "senha": "{{senha}}" }
+
+###
+POST {{api}}/auth/sessoes/logout-todas
+
+###
+GET {{api}}/auth/me
