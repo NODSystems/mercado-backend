@@ -2,19 +2,24 @@ import { Request, Response, NextFunction } from "express";
 import * as usuarioService from "../services/authService";
 import { AppError } from "../config/AppError";
 import * as sessionService from "../services/sessionService";
+import { FRONTEND_URL } from "../config/urls";
 
 export async function criarUsuario(req: Request, res: Response, next: NextFunction) {
     try {
         const { nome, email, senha } = req.body
 
-        const resultado = await usuarioService.criar(nome, email, senha);
+        const { resultado, emailEnviado } =
+            await usuarioService.criar(nome, email, senha);
 
         if (resultado.affectedRows === 0) {
             throw new Error("Erro interno do servidor");
         }
 
         return res.status(201).json({
-            mensagem: "Usuário criado com sucesso! Enviamos um e-mail de verificação para o endereço informado no cadastro."
+            mensagem: emailEnviado
+                ? "Usuário criado com sucesso! Enviamos um e-mail de verificação para o endereço informado no cadastro."
+                : "Usuário criado com sucesso, mas não conseguimos enviar o e-mail de verificação. Peça um novo link na tela de login.",
+            emailEnviado
         });
 
     } catch (error: any) {
@@ -38,15 +43,17 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
         const user_agent = req.headers["user-agent"]
 
-        const token = await usuarioService.login(email, senha, user_agent)
+        const { token, expiresAt } =
+            await usuarioService.login(email, senha, user_agent)
 
 
-        // Criando o cookie "token" contendo o JWT e enviando-o para o navegador
+        // Criando o cookie "token" contendo o JWT e enviando-o para o navegador.
+        // O cookie dura o mesmo tempo que a sessão (7 dias).
         res.cookie("token", token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
             sameSite: "lax",
-            maxAge: 60 * 60 * 1000
+            maxAge: expiresAt.getTime() - Date.now()
         });
 
         return res.status(200).json({
@@ -245,13 +252,15 @@ export async function verificarEmail(req: Request, res: Response, next: NextFunc
 
         await usuarioService.verificarEmail(token);
 
-    
-
-        return res.redirect(
-            "http://localhost:5173/login?verificado=true"
-        );
+        return res.redirect(`${FRONTEND_URL}/login?verificado=true`);
 
     } catch (error) {
+        // Quem chega aqui clicou no link do e-mail, então devolve
+        // para a tela de login em vez de mostrar um JSON de erro.
+        if (error instanceof AppError) {
+            return res.redirect(`${FRONTEND_URL}/login?verificado=false`);
+        }
+
         return next(error);
     }
 }
@@ -332,7 +341,7 @@ export async function desativarSessao(req: Request, res: Response, next: NextFun
                 erros: error.erros
             })
         }
-        return (next)
+        return next(error);
     }
 }
 
@@ -375,5 +384,26 @@ export async function removerSessao(req: Request, res: Response, next: NextFunct
             });
         }
 
+        return next(error);
+    }
+}
+
+export async function reenviarVerificacao(req: Request, res: Response, next: NextFunction) {
+    try {
+        const email = req.body?.email;
+
+        const resultado = await usuarioService.reenviarVerificacao(email);
+
+        return res.status(200).json(resultado);
+
+    } catch (error) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            });
+        }
+
+        return next(error);
     }
 }

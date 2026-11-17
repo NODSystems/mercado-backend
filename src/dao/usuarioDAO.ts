@@ -67,7 +67,6 @@ export async function editar(nome: string, id: number) {
     );
 
     return resultado;
-    return resultado;
 }
 
 export async function alterarSenha(senhaNova: string, id: number) {

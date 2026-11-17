@@ -14,11 +14,13 @@
     
 //impotando Middleware
     import { errorMiddleware } from "./middlewares/errorMiddleware";
+// Importando os endereços configurados no .env
+    import { FRONTEND_URL } from "./config/urls";
 
 // Configurações
     // Configurando o CORS
         app.use(cors({
-            origin: "http://localhost:5173",
+            origin: FRONTEND_URL,
             credentials: true
         }));
     // Configurando o recebimento de JSON

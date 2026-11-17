@@ -9,6 +9,7 @@ import jwt from 'jsonwebtoken';
 
 //o AppError permite declarar um erro e um status code e tambem enviar um arrey com os erros emcontrados 
 import { AppError } from "../config/AppError";
+import { API_URL } from "../config/urls";
 //se voce der um thow error normal ele ainda vai funcionar 
 
 export async function criar(nome: string, email: string, senha: string) {
@@ -77,25 +78,38 @@ export async function criar(nome: string, email: string, senha: string) {
         senhaHash
     );
 
-    // Gera o token de confirmação
-    const { token, tokenHash } = gerarTokenEmail();
-
-    // Salva o hash do token no banco
-
-    await verificacaoEmailDAO.salvarToken(
+    // Gera, salva e envia o link de confirmação.
+    // Se o envio falhar, o cadastro continua válido: o usuário
+    // pode pedir um novo link em /auth/reenviar-verificacao.
+    const emailEnviado = await gerarEEnviarVerificacao(
         resultado.insertId,
-        tokenHash
+        nome.trim(),
+        emailNormalizado
     );
 
-    // Monta o link de confirmação
-    const linkConfirmacao =
-        `http://localhost:3333/auth/verificar-email?token=${token}`;
+    return { resultado, emailEnviado };
 
-    // Envia o e-mail de confirmação
-    await enviarEmail(
-        emailNormalizado,
-        "Confirme seu e-mail - NODSystems",
-        `Olá, ${nome.trim()}!
+}
+
+// Gera um novo token de verificação, salva o hash e envia o e-mail.
+// Retorna false se o e-mail não puder ser enviado.
+async function gerarEEnviarVerificacao(
+    usuarioId: number,
+    nome: string,
+    email: string
+): Promise<boolean> {
+    const { token, tokenHash } = gerarTokenEmail();
+
+    await verificacaoEmailDAO.salvarToken(usuarioId, tokenHash);
+
+    const linkConfirmacao =
+        `${API_URL}/auth/verificar-email?token=${token}`;
+
+    try {
+        await enviarEmail(
+            email,
+            "Confirme seu e-mail - NODSystems",
+            `Olá, ${nome}!
 
 Bem-vindo ao NODSystems!
 
@@ -106,10 +120,72 @@ ${linkConfirmacao}
 Este link expira em 30 minutos.
 
 Se você não realizou esse cadastro, ignore esta mensagem.`
+        );
+
+        return true;
+    } catch (erro) {
+        console.error("Falha ao enviar e-mail de verificação:", erro);
+        return false;
+    }
+}
+
+// Tempo mínimo entre dois pedidos de reenvio para o mesmo usuário
+const INTERVALO_REENVIO_SEGUNDOS = 60;
+
+export async function reenviarVerificacao(email: string) {
+    if (typeof email !== "string" || !email.trim()) {
+        throw new AppError("Informe o e-mail", 400, [
+            { campo: "email", mensagem: "Informe o e-mail do cadastro" }
+        ]);
+    }
+
+    const emailNormalizado = email.trim().toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado)) {
+        throw new AppError("Informe um email válido", 400, [
+            { campo: "email", mensagem: "Informe um email válido" }
+        ]);
+    }
+
+    // A resposta é sempre a mesma, exista ou não o e-mail,
+    // para não revelar quais e-mails estão cadastrados.
+    const respostaPadrao = {
+        mensagem: "Se este e-mail estiver cadastrado e ainda não confirmado, enviaremos um novo link de verificação."
+    };
+
+    const usuario = await usuarioDAO.buscarPorEmail(emailNormalizado);
+
+    if (!usuario || usuario.email_verificado) {
+        return respostaPadrao;
+    }
+
+    const segundos =
+        await verificacaoEmailDAO.segundosDesdeUltimoToken(usuario.id);
+
+    if (segundos !== null && segundos < INTERVALO_REENVIO_SEGUNDOS) {
+        throw new AppError(
+            `Aguarde ${INTERVALO_REENVIO_SEGUNDOS - segundos} segundos para pedir um novo e-mail.`,
+            429
+        );
+    }
+
+    // Invalida os links antigos: só o novo passa a funcionar.
+    await verificacaoEmailDAO.apagarTokensDoUsuario(usuario.id);
+
+    const enviado = await gerarEEnviarVerificacao(
+        usuario.id,
+        usuario.nome,
+        emailNormalizado
     );
 
-    return resultado;
+    if (!enviado) {
+        throw new AppError(
+            "Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.",
+            502
+        );
+    }
 
+    return respostaPadrao;
 }
 
 export async function login(email: string, senha: string, userAgent?: string) {
@@ -176,11 +252,16 @@ export async function login(email: string, senha: string, userAgent?: string) {
         },
         secret,
         {
-            expiresIn: "1h"
+            // O token vale o mesmo tempo que a sessão. A cada requisição
+            // o authMiddleware confere no banco se a sessão segue ativa,
+            // então logout e revogação continuam funcionando na hora.
+            expiresIn: Math.floor(
+                (sessao.expiresAt.getTime() - Date.now()) / 1000
+            )
         }
     );
 
-    return token;
+    return { token, expiresAt: sessao.expiresAt };
 }
 
 

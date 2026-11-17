@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import * as empresaDAO from "../dao/empresaDAO";
 import * as cargoDAO from "../dao/cargoDAO";
 import { AppError } from "../config/AppError";
+import { FRONTEND_URL } from "../config/urls";
 
 export async function enviarConvite(
     empresaId: number,
@@ -97,6 +98,21 @@ export async function enviarConvite(
         emailNormalizado
     );
 
+    // Se já tem conta, não pode ser alguém que já faz parte da empresa
+    if (usuarioExistente) {
+        const vinculo = await empresaDAO.buscarStatusPorUsuario(
+            empresaId,
+            usuarioExistente.id
+        );
+
+        if (vinculo !== null) {
+            throw new AppError(
+                "Esta pessoa já faz parte da empresa.",
+                409
+            );
+        }
+    }
+
     // Gera o token e seu hash
     const { token, tokenHash } = gerarTokenEmail();
 
@@ -104,7 +120,7 @@ export async function enviarConvite(
     const expiraEm = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     // Salva o convite e cria o funcionário como CONVIDADO
-    await conviteDAO.criar(
+    const conviteId = await conviteDAO.criar(
         empresaId,
         nome.trim(),
         emailNormalizado,
@@ -116,7 +132,7 @@ export async function enviarConvite(
     );
 
     // Monta o link de aceitação
-    const link = `${process.env.FRONTEND_URL}/aceitar-convite?token=${token}`;
+    const link = `${FRONTEND_URL}/aceitar-convite?token=${token}`;
 
     const mensagem = `
 Olá, ${nome.trim()}!
@@ -144,8 +160,14 @@ Se você não esperava este convite, pode ignorar este e-mail.
             mensagem
         );
     } catch (erro) {
+        console.error("Falha ao enviar e-mail de convite:", erro);
+
+        // Cancela o convite para que possa ser reenviado na hora,
+        // em vez de ficar bloqueado por 24 horas.
+        await conviteDAO.cancelar(conviteId);
+
         throw new AppError(
-            "O convite foi registrado, mas não foi possível enviar o e-mail.",
+            "Não foi possível enviar o e-mail do convite. Tente novamente.",
             502
         );
     }

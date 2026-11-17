@@ -69,3 +69,34 @@ export async function confirmarEmail(tokenHash: string) {
     }
 }
 
+
+// Remove os tokens anteriores do usuário (usado no reenvio,
+// para que só o link mais recente continue válido).
+export async function apagarTokensDoUsuario(usuarioId: number) {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `DELETE FROM verificacao_email
+         WHERE usuario_id = ?`,
+        [usuarioId]
+    );
+
+    return resultado;
+}
+
+// Quantos segundos se passaram desde o último token gerado
+// para o usuário. Retorna null se não houver nenhum.
+export async function segundosDesdeUltimoToken(
+    usuarioId: number
+): Promise<number | null> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+        `SELECT TIMESTAMPDIFF(SECOND, MAX(criado_em), NOW()) AS segundos
+         FROM verificacao_email
+         WHERE usuario_id = ?`,
+        [usuarioId]
+    );
+
+    const segundos = rows[0]?.segundos;
+
+    return segundos === null || segundos === undefined
+        ? null
+        : Number(segundos);
+}

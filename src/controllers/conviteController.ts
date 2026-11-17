@@ -55,7 +55,14 @@ export async function aceitar(req: Request, res: Response, next: NextFunction) {
         const usuarioId = req.usuario.id;
 
         const resultado = await conviteService.aceitarConvite(
-            { token, conviteId },
+            {
+                token,
+                // Aceita o ID como número ou texto ("5")
+                conviteId:
+                    conviteId === undefined || conviteId === null
+                        ? undefined
+                        : Number(conviteId)
+            },
             usuarioId
         );
 

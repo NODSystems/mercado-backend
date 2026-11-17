@@ -1,0 +1,292 @@
+-- =====================================================================
+-- NODSystems — estrutura do banco de dados (MySQL 8.0)
+--
+-- Seguro para rodar mais de uma vez: só cria o que ainda não existe
+-- e não apaga nenhum dado. Contém apenas a estrutura e os dados
+-- iniciais do sistema (plano gratuito, cargos e permissões).
+-- =====================================================================
+
+CREATE DATABASE IF NOT EXISTS noddatabase
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+
+USE noddatabase;
+
+-- ---------------------------------------------------------------------
+-- Usuários e autenticação
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS usuarios (
+    id INT NOT NULL AUTO_INCREMENT,
+    nome VARCHAR(120) NOT NULL,
+    email VARCHAR(120) NOT NULL,
+    senha VARCHAR(255) NOT NULL,
+    tipo ENUM('ADMIN', 'DONO') NOT NULL DEFAULT 'DONO',
+    status TINYINT(1) NOT NULL DEFAULT 1,
+    email_verificado TINYINT(1) NOT NULL DEFAULT 0,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_atualizacao DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_usuarios_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id VARCHAR(36) NOT NULL,
+    user_id INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME DEFAULT NULL,
+    user_agent TEXT,
+    PRIMARY KEY (id),
+    KEY idx_sessions_user_id (user_id),
+    CONSTRAINT fk_sessions_user FOREIGN KEY (user_id)
+        REFERENCES usuarios (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS verificacao_email (
+    id INT NOT NULL AUTO_INCREMENT,
+    usuario_id INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expira_em DATETIME NOT NULL,
+    criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY token_hash (token_hash),
+    KEY usuario_id (usuario_id),
+    CONSTRAINT verificacao_email_ibfk_1 FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------
+-- Planos, empresas e cobrança
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS planos (
+    id INT NOT NULL AUTO_INCREMENT,
+    nome VARCHAR(80) NOT NULL,
+    slug VARCHAR(50) NOT NULL,
+    preco DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    limite_usuarios INT NOT NULL DEFAULT 1,
+    limite_produtos INT DEFAULT NULL,
+    ativo TINYINT(1) NOT NULL DEFAULT 1,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_planos_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS empresas (
+    id INT NOT NULL AUTO_INCREMENT,
+    plano_id INT NOT NULL DEFAULT 1,
+    razao_social VARCHAR(150) NOT NULL,
+    nome_fantasia VARCHAR(150) DEFAULT NULL,
+    cnpj VARCHAR(20) DEFAULT NULL,
+    tipo_negocio VARCHAR(100) NOT NULL,
+    telefone VARCHAR(20) NOT NULL,
+    email_comercial VARCHAR(120) NOT NULL,
+    cep VARCHAR(10) NOT NULL,
+    estado CHAR(2) NOT NULL,
+    cidade VARCHAR(100) NOT NULL,
+    rua VARCHAR(150) NOT NULL,
+    numero VARCHAR(20) NOT NULL,
+    status ENUM('ATIVA', 'SUSPENSA') NOT NULL DEFAULT 'ATIVA',
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_atualizacao DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_empresas_plano_id (plano_id),
+    CONSTRAINT fk_empresas_planos FOREIGN KEY (plano_id) REFERENCES planos (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS assinaturas (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    plano_id INT NOT NULL,
+    gateway_subscription_id VARCHAR(150) DEFAULT NULL,
+    status ENUM('pendente', 'ativa', 'atrasada', 'cancelada') NOT NULL DEFAULT 'pendente',
+    periodo_inicio DATETIME DEFAULT NULL,
+    periodo_fim DATETIME DEFAULT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_atualizacao DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_assinaturas_empresa (empresa_id),
+    KEY idx_assinaturas_plano (plano_id),
+    CONSTRAINT fk_assinaturas_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_assinaturas_plano FOREIGN KEY (plano_id) REFERENCES planos (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS pagamentos (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    assinatura_id INT DEFAULT NULL,
+    gateway_payment_id VARCHAR(150) DEFAULT NULL,
+    valor DECIMAL(10,2) NOT NULL,
+    status ENUM('pago', 'pendente', 'recusado', 'reembolsado') NOT NULL DEFAULT 'pendente',
+    metodo_pagamento VARCHAR(50) DEFAULT NULL,
+    data_pagamento DATETIME DEFAULT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_pagamentos_empresa (empresa_id),
+    KEY idx_pagamentos_assinatura (assinatura_id),
+    CONSTRAINT fk_pagamentos_assinatura FOREIGN KEY (assinatura_id)
+        REFERENCES assinaturas (id) ON DELETE SET NULL,
+    CONSTRAINT fk_pagamentos_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------
+-- Cargos e permissões
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS cargos (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT DEFAULT NULL, -- NULL = cargo padrão do sistema
+    nome VARCHAR(100) NOT NULL,
+    descricao VARCHAR(255) DEFAULT NULL,
+    predefinido TINYINT(1) NOT NULL DEFAULT 0,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_cargos_empresa (empresa_id),
+    CONSTRAINT fk_cargos_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS permissoes (
+    id INT NOT NULL AUTO_INCREMENT,
+    chave VARCHAR(100) NOT NULL,
+    nome VARCHAR(120) NOT NULL,
+    descricao VARCHAR(255) DEFAULT NULL,
+    modulo VARCHAR(60) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_permissoes_chave (chave),
+    KEY idx_permissoes_modulo (modulo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS cargos_permissoes (
+    id INT NOT NULL AUTO_INCREMENT,
+    cargo_id INT NOT NULL,
+    permissao_id INT NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_cargo_permissao (cargo_id, permissao_id),
+    KEY idx_cp_permissao (permissao_id),
+    CONSTRAINT fk_cp_cargo FOREIGN KEY (cargo_id)
+        REFERENCES cargos (id) ON DELETE CASCADE,
+    CONSTRAINT fk_cp_permissao FOREIGN KEY (permissao_id)
+        REFERENCES permissoes (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------
+-- Vínculos, funcionários e convites
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS usuarios_empresas (
+    id INT NOT NULL AUTO_INCREMENT,
+    usuario_id INT NOT NULL,
+    empresa_id INT NOT NULL,
+    cargo ENUM('PROPRIETARIO', 'ADMINISTRADOR', 'FUNCIONARIO') NOT NULL DEFAULT 'PROPRIETARIO',
+    cargo_id INT DEFAULT NULL,
+    data_vinculo DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_usuario_empresa (usuario_id, empresa_id),
+    KEY idx_ue_empresa (empresa_id),
+    KEY fk_ue_cargo (cargo_id),
+    CONSTRAINT fk_ue_cargo FOREIGN KEY (cargo_id)
+        REFERENCES cargos (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_ue_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_ue_usuario FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS funcionarios (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    usuario_id INT DEFAULT NULL,
+    nome VARCHAR(120) NOT NULL,
+    email VARCHAR(120) NOT NULL,
+    telefone VARCHAR(20) DEFAULT NULL,
+    cpf VARCHAR(14) DEFAULT NULL,
+    salario DECIMAL(10,2) DEFAULT NULL,
+    data_admissao DATE DEFAULT NULL,
+    status ENUM('CONVIDADO', 'ATIVO', 'INATIVO') NOT NULL DEFAULT 'CONVIDADO',
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_atualizacao DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_funcionario_empresa_email (empresa_id, email),
+    KEY idx_funcionario_usuario (usuario_id),
+    CONSTRAINT fk_funcionario_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_funcionario_usuario FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS convites_empresa (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    nome VARCHAR(120) NOT NULL,
+    email VARCHAR(120) NOT NULL,
+    telefone VARCHAR(20) DEFAULT NULL,
+    cargo_id INT NOT NULL,
+    token_hash VARCHAR(255) NOT NULL,
+    status ENUM('PENDENTE', 'ACEITO', 'EXPIRADO', 'CANCELADO') NOT NULL DEFAULT 'PENDENTE',
+    convidado_por INT NOT NULL,
+    expira_em DATETIME NOT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_aceite DATETIME DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_convite_token (token_hash),
+    KEY idx_convite_empresa_email (empresa_id, email),
+    KEY idx_convite_empresa_email_status (empresa_id, email, status),
+    KEY fk_convite_cargo (cargo_id),
+    KEY fk_convite_usuario (convidado_por),
+    CONSTRAINT fk_convite_cargo FOREIGN KEY (cargo_id)
+        REFERENCES cargos (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_convite_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_convite_usuario FOREIGN KEY (convidado_por)
+        REFERENCES usuarios (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- =====================================================================
+-- Dados iniciais (INSERT IGNORE: não duplica se já existirem)
+-- =====================================================================
+
+-- O código cria toda empresa nova no plano de ID 1.
+INSERT IGNORE INTO planos (id, nome, slug, preco, limite_usuarios, limite_produtos, ativo) VALUES
+    (1, 'Plano Free (Limitado)', 'gratuito', 0.00, 1, 50, 1);
+
+-- Cargos padrão do sistema (empresa_id NULL = disponíveis para todas as empresas)
+INSERT IGNORE INTO cargos (id, empresa_id, nome, descricao, predefinido) VALUES
+    (1, NULL, 'Gerente', 'Gerencia as operações da empresa.', 1),
+    (2, NULL, 'Vendedor', 'Realiza vendas e operações no PDV.', 1),
+    (3, NULL, 'Estoquista', 'Gerencia entradas, saídas e movimentações do estoque.', 1);
+
+INSERT IGNORE INTO permissoes (id, chave, nome, descricao, modulo) VALUES
+    (1,  'produtos.visualizar',     'Visualizar produtos',     'Consultar produtos cadastrados.',            'Produtos'),
+    (2,  'produtos.cadastrar',      'Cadastrar produtos',      'Cadastrar novos produtos.',                  'Produtos'),
+    (3,  'produtos.editar',         'Editar produtos',         'Alterar informações dos produtos.',          'Produtos'),
+    (4,  'produtos.excluir',        'Excluir produtos',        'Excluir produtos cadastrados.',              'Produtos'),
+    (5,  'estoque.visualizar',      'Visualizar estoque',      'Consultar o estoque dos produtos.',          'Estoque'),
+    (6,  'estoque.movimentar',      'Movimentar estoque',      'Registrar entradas e saídas de produtos.',   'Estoque'),
+    (7,  'vendas.visualizar',       'Visualizar vendas',       'Consultar vendas realizadas.',               'Vendas'),
+    (8,  'vendas.realizar',         'Realizar vendas',         'Registrar novas vendas no PDV.',             'Vendas'),
+    (9,  'vendas.cancelar',         'Cancelar vendas',         'Cancelar vendas realizadas.',                'Vendas'),
+    (10, 'clientes.visualizar',     'Visualizar clientes',     'Consultar clientes cadastrados.',            'Clientes'),
+    (11, 'clientes.cadastrar',      'Cadastrar clientes',      'Cadastrar novos clientes.',                  'Clientes'),
+    (12, 'clientes.editar',         'Editar clientes',         'Alterar informações dos clientes.',          'Clientes'),
+    (13, 'funcionarios.visualizar', 'Visualizar funcionários', 'Consultar funcionários da empresa.',         'Funcionários'),
+    (14, 'funcionarios.convidar',   'Convidar funcionários',   'Enviar convites para funcionários.',         'Funcionários'),
+    (15, 'funcionarios.editar',     'Editar funcionários',     'Alterar informações dos funcionários.',      'Funcionários'),
+    (16, 'funcionarios.remover',    'Remover funcionários',    'Remover funcionários da empresa.',           'Funcionários'),
+    (17, 'relatorios.visualizar',   'Visualizar relatórios',   'Consultar relatórios da empresa.',           'Relatórios');
+
+-- Gerente: tudo, exceto remover funcionários
+INSERT IGNORE INTO cargos_permissoes (cargo_id, permissao_id) VALUES
+    (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9),
+    (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (1, 15), (1, 17);
+
+-- Vendedor
+INSERT IGNORE INTO cargos_permissoes (cargo_id, permissao_id) VALUES
+    (2, 1), (2, 5), (2, 7), (2, 8), (2, 10), (2, 11);
+
+-- Estoquista
+INSERT IGNORE INTO cargos_permissoes (cargo_id, permissao_id) VALUES
+    (3, 1), (3, 5), (3, 6);

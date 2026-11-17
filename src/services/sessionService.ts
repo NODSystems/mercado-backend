@@ -54,13 +54,8 @@ export async function listar(userId: number) {
         throw new AppError("Id do usuario não informado", 400);
     }
 
-    const sessoes = await sessionDAO.listar(userId)
-
-    if (sessoes.length === 0) {
-        throw new AppError("Sessoes não encontradas", 400);
-    }
-
-    return sessoes
+    // Lista vazia não é erro: devolve [] para o frontend.
+    return sessionDAO.listar(userId);
 
 }
 
