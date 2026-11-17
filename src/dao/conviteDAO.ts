@@ -218,3 +218,15 @@ export async function aceitar(
         conexao.release();
     }
 }
+
+export async function buscarPorId(conviteId: number) {
+    const [rows] = await pool.execute<Convite[]>(
+        `SELECT *
+         FROM convites_empresa
+         WHERE id = ?
+         LIMIT 1`,
+        [conviteId]
+    );
+
+    return rows[0] ?? null;
+}

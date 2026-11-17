@@ -1,4 +1,3 @@
-
 import { Request, Response, NextFunction } from "express";
 import * as conviteService from "../services/conviteService";
 import { AppError } from "../config/AppError";
@@ -42,7 +41,7 @@ export async function enviar(req: Request, res: Response, next: NextFunction) {
 }
 
 
-// Aceitar convite
+// Aceitar convite pelo token ou ID
 export async function aceitar(req: Request, res: Response, next: NextFunction) {
     try {
         if (!req.body || typeof req.body !== "object") {
@@ -52,11 +51,11 @@ export async function aceitar(req: Request, res: Response, next: NextFunction) {
             );
         }
 
-        const { token } = req.body;
+        const { token, conviteId } = req.body;
         const usuarioId = req.usuario.id;
 
         const resultado = await conviteService.aceitarConvite(
-            token,
+            { token, conviteId },
             usuarioId
         );
 

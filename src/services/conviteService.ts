@@ -155,29 +155,43 @@ Se você não esperava este convite, pode ignorar este e-mail.
     };
 }
 
-
-// Aceitar um convite
+// Aceitar um convite pelo token ou pelo ID
 
 export async function aceitarConvite(
-    token: string,
+    identificador: { token?: string; conviteId?: number },
     usuarioId: number
 ) {
-    // Verifica se o token foi informado
-    if (typeof token !== "string" || token.trim().length === 0) {
-        throw new AppError("Token do convite não informado.", 400);
-    }
-
     if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
         throw new AppError("Usuário inválido.", 400);
     }
 
-    // Gera o hash do token recebido
-    const tokenHash = createHash("sha256")
-        .update(token)
-        .digest("hex");
+    let convite;
 
-    // Busca o convite
-    const convite = await conviteDAO.buscarPorToken(tokenHash);
+    // Busca pelo token do e-mail
+    if (typeof identificador.token === "string" &&
+        identificador.token.trim().length > 0) {
+
+        const tokenHash = createHash("sha256")
+            .update(identificador.token)
+            .digest("hex");
+
+        convite = await conviteDAO.buscarPorToken(tokenHash);
+
+    // Busca pelo ID da notificação
+    } else if (
+        Number.isSafeInteger(identificador.conviteId) &&
+        identificador.conviteId! > 0
+    ) {
+        convite = await conviteDAO.buscarPorId(
+            identificador.conviteId!
+        );
+
+    } else {
+        throw new AppError(
+            "Informe um token ou o ID do convite.",
+            400
+        );
+    }
 
     if (!convite) {
         throw new AppError("Convite não encontrado.", 404);
@@ -209,7 +223,7 @@ export async function aceitarConvite(
         );
     }
 
-    // Confere se o e-mail da conta corresponde ao convite
+    // Confere se o e-mail corresponde ao convite
     if (
         usuario.email.trim().toLowerCase() !==
         convite.email.trim().toLowerCase()
@@ -220,7 +234,7 @@ export async function aceitarConvite(
         );
     }
 
-    // Verifica se a empresa existe e está ativa
+    // Verifica se a empresa está ativa
     const statusEmpresa = await empresaDAO.buscarStatus(
         convite.empresa_id
     );
@@ -236,7 +250,7 @@ export async function aceitarConvite(
         );
     }
 
-    // Verifica se o cargo pertence à empresa ou é global
+    // Verifica se o cargo é válido
     const cargoValido = await cargoDAO.buscarCargoValido(
         convite.cargo_id,
         convite.empresa_id
@@ -249,7 +263,7 @@ export async function aceitarConvite(
         );
     }
 
-    // Realiza a aceitação do convite
+    // Realiza a aceitação
     const resultado = await conviteDAO.aceitar(
         convite.id,
         convite.empresa_id,
@@ -268,4 +282,3 @@ export async function aceitarConvite(
         mensagem: "Convite aceito com sucesso."
     };
 }
-    
