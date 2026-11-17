@@ -1,0 +1,271 @@
+
+import * as conviteDAO from "../dao/conviteDAO";
+import * as usuariosDAO from "../dao/usuarioDAO";
+import { gerarTokenEmail } from "../utils/tokenEmailUtil";
+import { enviarEmail } from "./emailService";
+import { createHash } from "node:crypto";
+import * as empresaDAO from "../dao/empresaDAO";
+import * as cargoDAO from "../dao/cargoDAO";
+import { AppError } from "../config/AppError";
+
+export async function enviarConvite(
+    empresaId: number,
+    nome: string,
+    email: string,
+    telefone: string | null,
+    cargoId: number,
+    convidadoPor: number
+) {
+    // Validar os dados recebidos
+    if (!Number.isInteger(empresaId) || empresaId <= 0) {
+        throw new AppError("Empresa inválida.", 400);
+    }
+
+    if (!Number.isInteger(convidadoPor) || convidadoPor <= 0) {
+        throw new AppError("Usuário responsável pelo convite inválido.", 400);
+    }
+
+    if (typeof nome !== "string" || nome.trim().length === 0) {
+        throw new AppError("O nome do funcionário é obrigatório.", 400, [
+            { campo: "nome", mensagem: "Informe o nome do funcionário." }
+        ]);
+    }
+
+    if (typeof email !== "string" || email.trim().length === 0) {
+        throw new AppError("O e-mail é obrigatório.", 400, [
+            { campo: "email", mensagem: "Informe o e-mail do funcionário." }
+        ]);
+    }
+
+    const emailNormalizado = email.trim().toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado)) {
+        throw new AppError("O e-mail informado é inválido.", 400, [
+            { campo: "email", mensagem: "Informe um e-mail válido." }
+        ]);
+    }
+
+    if (!Number.isInteger(cargoId) || cargoId <= 0) {
+        throw new AppError("O cargo informado é inválido.", 400, [
+            { campo: "cargoId", mensagem: "Selecione um cargo válido." }
+        ]);
+    }
+
+    // Verifica se a empresa existe e está ativa
+    const statusEmpresa = await empresaDAO.buscarStatus(empresaId);
+
+    if (statusEmpresa === null) {
+        throw new AppError("Empresa não encontrada.", 404);
+    }
+
+    if (statusEmpresa !== "ATIVA") {
+        throw new AppError(
+            "Esta empresa está suspensa e não pode convidar funcionários.",
+            403
+        );
+    }
+
+    // Verifica se o cargo pertence à empresa ou é global
+    const cargoValido = await cargoDAO.buscarCargoValido(
+        cargoId,
+        empresaId
+    );
+
+    if (!cargoValido) {
+        throw new AppError(
+            "O cargo informado não é válido para esta empresa.",
+            400,
+            [{ campo: "cargoId", mensagem: "Selecione um cargo válido." }]
+        );
+    }
+
+    // Verifica se já existe um convite pendente
+    const conviteExistente = await conviteDAO.buscarPendentePorEmail(
+        empresaId,
+        emailNormalizado
+    );
+
+    if (conviteExistente) {
+        throw new AppError(
+            "Já existe um convite pendente para este e-mail.",
+            409
+        );
+    }
+
+    // Verifica se o e-mail pertence a um usuário já cadastrado
+    const usuarioExistente = await usuariosDAO.buscarPorEmail(
+        emailNormalizado
+    );
+
+    // Gera o token e seu hash
+    const { token, tokenHash } = gerarTokenEmail();
+
+    // Define validade de 24 horas
+    const expiraEm = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    // Salva o convite e cria o funcionário como CONVIDADO
+    await conviteDAO.criar(
+        empresaId,
+        nome.trim(),
+        emailNormalizado,
+        telefone,
+        cargoId,
+        tokenHash,
+        convidadoPor,
+        expiraEm
+    );
+
+    // Monta o link de aceitação
+    const link = `${process.env.FRONTEND_URL}/aceitar-convite?token=${token}`;
+
+    const mensagem = `
+Olá, ${nome.trim()}!
+
+Você recebeu um convite para fazer parte de uma empresa no NodSystem.
+
+${usuarioExistente
+            ? "Entre na sua conta NodSystem e aceite o convite."
+            : "Crie sua conta no NodSystem, confirme seu e-mail e depois aceite o convite."
+        }
+
+Para continuar, acesse o link abaixo:
+
+${link}
+
+Este convite expira em 24 horas.
+
+Se você não esperava este convite, pode ignorar este e-mail.
+    `;
+
+    try {
+        await enviarEmail(
+            emailNormalizado,
+            "Convite para participar de uma empresa - NodSystem",
+            mensagem
+        );
+    } catch (erro) {
+        throw new AppError(
+            "O convite foi registrado, mas não foi possível enviar o e-mail.",
+            502
+        );
+    }
+
+    return {
+        mensagem: "Convite enviado com sucesso."
+    };
+}
+
+
+// Aceitar um convite
+
+export async function aceitarConvite(
+    token: string,
+    usuarioId: number
+) {
+    // Verifica se o token foi informado
+    if (typeof token !== "string" || token.trim().length === 0) {
+        throw new AppError("Token do convite não informado.", 400);
+    }
+
+    if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+        throw new AppError("Usuário inválido.", 400);
+    }
+
+    // Gera o hash do token recebido
+    const tokenHash = createHash("sha256")
+        .update(token)
+        .digest("hex");
+
+    // Busca o convite
+    const convite = await conviteDAO.buscarPorToken(tokenHash);
+
+    if (!convite) {
+        throw new AppError("Convite não encontrado.", 404);
+    }
+
+    if (convite.status !== "PENDENTE") {
+        throw new AppError(
+            "Este convite não está mais disponível.",
+            409
+        );
+    }
+
+    if (new Date(convite.expira_em).getTime() <= Date.now()) {
+        throw new AppError("Este convite expirou.", 410);
+    }
+
+    // Busca o usuário autenticado
+    const usuarios = await usuariosDAO.me(usuarioId);
+    const usuario = usuarios[0];
+
+    if (!usuario) {
+        throw new AppError("Usuário não encontrado.", 404);
+    }
+
+    if (!usuario.email_verificado) {
+        throw new AppError(
+            "Confirme seu e-mail antes de aceitar o convite.",
+            403
+        );
+    }
+
+    // Confere se o e-mail da conta corresponde ao convite
+    if (
+        usuario.email.trim().toLowerCase() !==
+        convite.email.trim().toLowerCase()
+    ) {
+        throw new AppError(
+            "Este convite pertence a outro endereço de e-mail.",
+            403
+        );
+    }
+
+    // Verifica se a empresa existe e está ativa
+    const statusEmpresa = await empresaDAO.buscarStatus(
+        convite.empresa_id
+    );
+
+    if (statusEmpresa === null) {
+        throw new AppError("Empresa não encontrada.", 404);
+    }
+
+    if (statusEmpresa !== "ATIVA") {
+        throw new AppError(
+            "Esta empresa está suspensa e não pode receber funcionários.",
+            403
+        );
+    }
+
+    // Verifica se o cargo pertence à empresa ou é global
+    const cargoValido = await cargoDAO.buscarCargoValido(
+        convite.cargo_id,
+        convite.empresa_id
+    );
+
+    if (!cargoValido) {
+        throw new AppError(
+            "O cargo deste convite não é válido para esta empresa.",
+            400
+        );
+    }
+
+    // Realiza a aceitação do convite
+    const resultado = await conviteDAO.aceitar(
+        convite.id,
+        convite.empresa_id,
+        usuario.id,
+        convite.email
+    );
+
+    if (!resultado) {
+        throw new AppError(
+            "Não foi possível aceitar o convite. Ele pode já ter sido utilizado ou você já pertence a esta empresa.",
+            409
+        );
+    }
+
+    return {
+        mensagem: "Convite aceito com sucesso."
+    };
+}
+    

@@ -1,4 +1,3 @@
-
 import pool from "../config/database";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 import { PoolConnection } from "mysql2/promise";
@@ -319,6 +318,25 @@ export async function buscarStatusPorUsuario(
            AND ue.usuario_id = ?
          LIMIT 1`,
         [empresaId, usuarioId]
+    );
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    return rows[0].status;
+}
+
+
+export async function buscarStatus(
+    empresaId: number
+): Promise<"ATIVA" | "SUSPENSA" | null> {
+    const [rows] = await pool.execute<StatusEmpresa[]>(
+        `SELECT status
+         FROM empresas
+         WHERE id = ?
+         LIMIT 1`,
+        [empresaId]
     );
 
     if (rows.length === 0) {

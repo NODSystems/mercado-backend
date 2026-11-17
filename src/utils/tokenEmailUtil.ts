@@ -1,4 +1,3 @@
-
 import { randomBytes, createHash } from "node:crypto";
 
 export function gerarTokenEmail() {

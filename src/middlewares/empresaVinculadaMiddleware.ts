@@ -1,11 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import * as empresaDAO from "../dao/empresaDAO";
 
-export async function empresaVinculadaMiddleware(
-    req: Request,
-    res: Response,
-    next: NextFunction
-) {
+export async function empresaVinculadaMiddleware(req: Request, res: Response, next: NextFunction) {
     try {
         const empresaId = Number(req.params.empresaId);
         const usuarioId = req.usuario.id;
@@ -17,10 +13,7 @@ export async function empresaVinculadaMiddleware(
             });
         }
 
-        const status = await empresaDAO.buscarStatusPorUsuario(
-            empresaId,
-            usuarioId
-        );
+        const status = await empresaDAO.buscarStatusPorUsuario(empresaId,usuarioId);
 
         if (status === null) {
             return res.status(404).json({
