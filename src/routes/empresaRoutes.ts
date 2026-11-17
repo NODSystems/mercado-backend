@@ -15,6 +15,7 @@ import { empresaAtivaMiddleware } from "../middlewares/empresaAtivaMiddleware";
 import { empresaVinculadaMiddleware } from "../middlewares/empresaVinculadaMiddleware";
 
 import * as conviteController from "../controllers/conviteController";
+import * as funcionarioController from "../controllers/funcionarioController";
 import { permissaoMiddleware } from "../middlewares/permissaoMiddleware";
 
 
@@ -49,6 +50,23 @@ router.post(
     empresaAtivaMiddleware,
     permissaoMiddleware("funcionarios.convidar"),
     conviteController.enviar
+);
+
+// Listar funcionários da empresa
+router.get(
+    "/:empresaId/funcionarios",
+    authMiddleware,
+    empresaVinculadaMiddleware,
+    permissaoMiddleware("funcionarios.visualizar"),
+    funcionarioController.listar
+);
+
+// Listar cargos disponíveis (usado no formulário de convite)
+router.get(
+    "/:empresaId/cargos",
+    authMiddleware,
+    empresaVinculadaMiddleware,
+    funcionarioController.listarCargos
 );
 
 // Aceitar convite

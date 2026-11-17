@@ -24,6 +24,7 @@ export interface EmpresaResumo extends RowDataPacket {
     nome_fantasia: string | null;
     status: "ATIVA" | "SUSPENSA";
     cargo: "PROPRIETARIO" | "ADMINISTRADOR" | "FUNCIONARIO";
+    cargo_nome: string | null;
 }
 
 interface ContagemEmpresas extends RowDataPacket {
@@ -167,10 +168,13 @@ export async function listarPorUsuario(
             e.razao_social,
             e.nome_fantasia,
             e.status,
-            ue.cargo
+            ue.cargo,
+            c.nome AS cargo_nome
          FROM empresas e
          INNER JOIN usuarios_empresas ue
              ON ue.empresa_id = e.id
+         LEFT JOIN cargos c
+             ON c.id = ue.cargo_id
          WHERE ue.usuario_id = ?
          ORDER BY e.data_criacao DESC`,
         [usuarioId]
