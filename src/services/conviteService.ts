@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import * as empresaDAO from "../dao/empresaDAO";
 import * as cargoDAO from "../dao/cargoDAO";
 import { AppError } from "../config/AppError";
+import { LIMITES, somenteDigitos, telefoneValido } from "../utils/validacao";
 import { FRONTEND_URL } from "../config/urls";
 
 export async function enviarConvite(
@@ -32,6 +33,25 @@ export async function enviarConvite(
         ]);
     }
 
+    if (nome.trim().length < 3 || nome.trim().length > LIMITES.nomeFuncionario) {
+        throw new AppError(`O nome deve ter entre 3 e ${LIMITES.nomeFuncionario} caracteres.`, 400, [
+            { campo: "nome", mensagem: `O nome deve ter entre 3 e ${LIMITES.nomeFuncionario} caracteres.` }
+        ]);
+    }
+
+    // Telefone é opcional; se vier, guarda só os dígitos
+    let telefoneNormalizado: string | null = null;
+
+    if (telefone !== null && telefone !== undefined && String(telefone).trim() !== "") {
+        telefoneNormalizado = somenteDigitos(String(telefone));
+
+        if (!telefoneValido(telefoneNormalizado)) {
+            throw new AppError("Telefone inválido.", 400, [
+                { campo: "telefone", mensagem: "Informe DDD + número (10 ou 11 dígitos)." }
+            ]);
+        }
+    }
+
     if (typeof email !== "string" || email.trim().length === 0) {
         throw new AppError("O e-mail é obrigatório.", 400, [
             { campo: "email", mensagem: "Informe o e-mail do funcionário." }
@@ -40,7 +60,7 @@ export async function enviarConvite(
 
     const emailNormalizado = email.trim().toLowerCase();
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado) || emailNormalizado.length > LIMITES.email) {
         throw new AppError("O e-mail informado é inválido.", 400, [
             { campo: "email", mensagem: "Informe um e-mail válido." }
         ]);
@@ -146,7 +166,7 @@ export async function enviarConvite(
         empresaId,
         nome.trim(),
         emailNormalizado,
-        telefone,
+        telefoneNormalizado,
         cargoId,
         tokenHash,
         convidadoPor,
