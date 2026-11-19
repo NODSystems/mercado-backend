@@ -246,7 +246,11 @@ export async function aceitarConvite(identificador: { token?: string; conviteId?
         );
     }
 
+
+    //fazer com que os convites espirados tenhao o status mudado no banco 
     if (new Date(convite.expira_em).getTime() <= Date.now()) {
+        //mudando o status do convite manualmente se ele estiver EXPIRADO
+        await conviteDAO.atualizarStatus(convite.id, "EXPIRADO");
         throw new AppError("Este convite expirou.", 410);
     }
 

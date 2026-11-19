@@ -307,3 +307,14 @@ export async function contarPendentesPorEmpresa(
 
     return Number(resultado[0].total);
 }
+
+
+export async function atualizarStatus(
+    conviteId: number, status: "PENDENTE" | "ACEITO" | "EXPIRADO" | "CANCELADO"): Promise<void> {
+    await pool.execute(
+        `UPDATE convites_empresa
+         SET status = ?
+         WHERE id = ?`,
+        [status, conviteId]
+    );
+}
