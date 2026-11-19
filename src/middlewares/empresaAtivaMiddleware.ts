@@ -20,7 +20,7 @@ export async function empresaAtivaMiddleware(
             });
         }
 
-        const status = await empresaDAO.buscarStatusPorUsuario(
+        const status = await empresaDAO.buscarStatusEmpresaPorUsuario(
             empresaId,
             usuarioId
         );
@@ -38,7 +38,7 @@ export async function empresaAtivaMiddleware(
                 erros: []
             });
         }
-
+        
         return next();
     } catch (erro) {
         return next(erro);

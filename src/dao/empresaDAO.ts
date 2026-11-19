@@ -416,3 +416,26 @@ export async function contarUsuariosAtivosPorEmpresa(
 
     return Number(resultado[0].total);
 }
+
+
+export async function buscarStatusEmpresaPorUsuario(
+    empresaId: number,
+    usuarioId: number
+): Promise<"ATIVA" | "SUSPENSA" | null> {
+    const [rows] = await pool.execute<StatusEmpresa[]>(
+        `SELECT e.status
+         FROM empresas e
+         INNER JOIN usuarios_empresas ue
+             ON ue.empresa_id = e.id
+         WHERE e.id = ?
+           AND ue.usuario_id = ?
+         LIMIT 1`,
+        [empresaId, usuarioId]
+    );
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    return rows[0].status;
+}

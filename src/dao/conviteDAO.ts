@@ -161,9 +161,6 @@ export async function buscarPendentePorEmail(empresaId: number, email: string): 
     return rows[0] || null;
 }
 
-
-
-
 export async function aceitar(
     conviteId: number,
     empresaId: number,
