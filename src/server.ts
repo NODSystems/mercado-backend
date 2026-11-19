@@ -1,0 +1,54 @@
+// Importando express
+    import express from "express";
+    const app = express();
+
+// Importando o CORS
+    import cors from "cors";
+// Importando as variáveis de ambiente
+    import "dotenv/config";
+// Importando cookieParser
+    import cookieParser from "cookie-parser";
+// Importando as rotas
+    import authRoutes from "./routes/authRoutes";
+    import empresaRoutes from "./routes/empresaRoutes"
+    import adminRoutes from "./routes/adminRoutes"
+
+//impotando Middleware
+    import { errorMiddleware } from "./middlewares/errorMiddleware";
+// Importando os endereços configurados no .env
+    import { FRONTEND_URL } from "./config/urls";
+
+// Configurações
+    // Configurando o CORS
+        app.use(cors({
+            origin: FRONTEND_URL,
+            credentials: true
+        }));
+    // Configurando o recebimento de JSON
+        app.use(express.json());
+    // Configurando cookieParser
+        app.use(cookieParser());
+
+
+// Rotas
+    // Rota principal inicial do sistema
+        app.get("/", (req, res) => {
+            res.json({
+            message: "Backend NODSystems rodando"
+            });
+        });
+    // Rotas de autenticação
+        app.use("/auth", authRoutes);
+        app.use("/empresas", empresaRoutes);
+        app.use("/admin", adminRoutes); 
+
+        
+// adicionando Middleware
+    app.use(errorMiddleware);
+
+// Iniciando o servidor
+const PORT = process.env.PORT || 3333;
+
+app.listen(PORT, () => {
+    console.log(`Backend rodando em http://localhost:${PORT}`);
+});
