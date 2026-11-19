@@ -328,3 +328,37 @@ export async function aceitarConvite(identificador: { token?: string; conviteId?
         mensagem: "Convite aceito com sucesso."
     };
 }
+
+
+// Cancelar um convite pendente (pelo ID do convite ou do funcionário)
+export async function cancelarConvite(
+    empresaId: number,
+    identificador: { conviteId?: unknown; funcionarioId?: unknown }
+) {
+    const conviteId = identificador.conviteId === undefined || identificador.conviteId === null
+        ? undefined
+        : Number(identificador.conviteId);
+
+    const funcionarioId = identificador.funcionarioId === undefined || identificador.funcionarioId === null
+        ? undefined
+        : Number(identificador.funcionarioId);
+
+    const valido = (id: number | undefined) =>
+        id !== undefined && Number.isSafeInteger(id) && id > 0;
+
+    if (!valido(conviteId) && !valido(funcionarioId)) {
+        throw new AppError("Informe o ID do convite ou do funcionário.", 400, [
+            { campo: "conviteId", mensagem: "Informe conviteId ou funcionarioId" }
+        ]);
+    }
+
+    const convite = await conviteDAO.cancelarDaEmpresa(
+        empresaId,
+        valido(conviteId) ? { conviteId } : { funcionarioId }
+    );
+
+    return {
+        mensagem: "Convite cancelado com sucesso.",
+        conviteId: convite.id
+    };
+}

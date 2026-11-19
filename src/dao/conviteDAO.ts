@@ -318,3 +318,93 @@ export async function atualizarStatus(
         [status, conviteId]
     );
 }
+
+// Cancela um convite pendente da empresa, pelo ID do convite ou do
+// funcionário convidado. Quem nunca entrou na empresa sai da lista de
+// funcionários; quem já foi funcionário volta para INATIVO.
+export async function cancelarDaEmpresa(
+    empresaId: number,
+    identificador: { conviteId?: number; funcionarioId?: number }
+): Promise<{ id: number; email: string }> {
+    const conexao = await pool.getConnection();
+
+    try {
+        await conexao.beginTransaction();
+
+        const [convites] = identificador.conviteId
+            ? await conexao.execute<Convite[]>(
+                `SELECT id, email
+                 FROM convites_empresa
+                 WHERE id = ?
+                   AND empresa_id = ?
+                   AND status = 'PENDENTE'
+                 LIMIT 1
+                 FOR UPDATE`,
+                [identificador.conviteId ?? 0, empresaId]
+            )
+            : await conexao.execute<Convite[]>(
+                `SELECT ce.id, ce.email
+                 FROM convites_empresa ce
+                 INNER JOIN funcionarios f
+                     ON f.empresa_id = ce.empresa_id
+                    AND f.email = ce.email
+                 WHERE f.id = ?
+                   AND ce.empresa_id = ?
+                   AND ce.status = 'PENDENTE'
+                 ORDER BY ce.id DESC
+                 LIMIT 1
+                 FOR UPDATE`,
+                [identificador.funcionarioId ?? 0, empresaId]
+            );
+
+        const convite = convites[0];
+
+        if (!convite) {
+            throw new AppError("Convite pendente não encontrado.", 404);
+        }
+
+        await conexao.execute(
+            `UPDATE convites_empresa
+             SET status = 'CANCELADO'
+             WHERE empresa_id = ?
+               AND email = ?
+               AND status = 'PENDENTE'`,
+            [empresaId, convite.email]
+        );
+
+        // Nunca entrou na empresa e não tem pagamentos: remove da lista
+        await conexao.execute(
+            `DELETE f FROM funcionarios f
+             WHERE f.empresa_id = ?
+               AND f.email = ?
+               AND f.status = 'CONVIDADO'
+               AND f.usuario_id IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM pagamentos_funcionarios pf
+                   WHERE pf.funcionario_id = f.id
+               )`,
+            [empresaId, convite.email]
+        );
+
+        // Já foi funcionário antes: volta para INATIVO
+        await conexao.execute(
+            `UPDATE funcionarios
+             SET status = 'INATIVO'
+             WHERE empresa_id = ?
+               AND email = ?
+               AND status = 'CONVIDADO'`,
+            [empresaId, convite.email]
+        );
+
+        await conexao.commit();
+
+        return { id: convite.id, email: convite.email };
+
+    } catch (erro) {
+        await conexao.rollback();
+        throw erro;
+
+    } finally {
+        conexao.release();
+    }
+}

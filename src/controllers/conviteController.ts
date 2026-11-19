@@ -81,12 +81,18 @@ export async function aceitar(req: Request, res: Response, next: NextFunction) {
 }
 
 
-// cancelar  convite pelo ID
+// Cancelar convite pelo ID do convite ou do funcionário convidado
 export async function cancelar(req: Request, res: Response, next: NextFunction) {
     try {
-        
+        const empresaId = Number(req.params.empresaId);
+        const { conviteId, funcionarioId } = req.body ?? {};
 
-       
+        const resultado = await conviteService.cancelarConvite(empresaId, {
+            conviteId,
+            funcionarioId
+        });
+
+        return res.status(200).json(resultado);
 
     } catch (error: any) {
         if (error instanceof AppError) {

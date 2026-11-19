@@ -15,6 +15,7 @@ import { empresaAtivaMiddleware } from "../middlewares/empresaAtivaMiddleware";
 import { empresaVinculadaMiddleware } from "../middlewares/empresaVinculadaMiddleware";
 
 import * as conviteController from "../controllers/conviteController";
+import * as funcionarioController from "../controllers/funcionarioController";
 import { permissaoMiddleware } from "../middlewares/permissaoMiddleware";
 
 
@@ -46,8 +47,63 @@ router.post("/:empresaId/funcionarios/convidar", authMiddleware, empresaVinculad
     conviteController.enviar
 );
 
-//rota  para cancelar convite 
-router.post("/:empresaId/funcionarios/cancelar", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware,)
+//cancelar convite pendente { conviteId } ou { funcionarioId }
+router.post("/:empresaId/funcionarios/cancelar", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.convidar"),
+    conviteController.cancelar
+);
+
+
+// ===================== FUNCIONÁRIOS =====================
+
+//listar funcionarios da empresa (?status=ATIVO|INATIVO|CONVIDADO)
+router.get("/:empresaId/funcionarios", authMiddleware, empresaVinculadaMiddleware, permissaoMiddleware("funcionarios.visualizar"),
+    funcionarioController.listar
+);
+
+//buscar um funcionario
+router.get("/:empresaId/funcionarios/:funcionarioId", authMiddleware, empresaVinculadaMiddleware, permissaoMiddleware("funcionarios.visualizar"),
+    funcionarioController.buscar
+);
+
+//editar dados do funcionario (nome, telefone, cpf, salario, dataAdmissao)
+router.put("/:empresaId/funcionarios/:funcionarioId", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.editar"),
+    funcionarioController.editar
+);
+
+//mudar cargo { cargoId }
+router.patch("/:empresaId/funcionarios/:funcionarioId/cargo", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.editar"),
+    funcionarioController.alterarCargo
+);
+
+//ativar ou inativar { status: "ATIVO" | "INATIVO" } — inativo perde o acesso
+router.patch("/:empresaId/funcionarios/:funcionarioId/status", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.remover"),
+    funcionarioController.alterarStatus
+);
+
+//remover de vez da empresa (bloqueado se tiver pagamentos)
+router.delete("/:empresaId/funcionarios/:funcionarioId", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.remover"),
+    funcionarioController.remover
+);
+
+//registrar pagamento { tipo, valor, referencia, dataPagamento, metodoPagamento, observacao }
+router.post("/:empresaId/funcionarios/:funcionarioId/pagamentos", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.pagar"),
+    funcionarioController.registrarPagamento
+);
+
+//historico de pagamentos do funcionario
+router.get("/:empresaId/funcionarios/:funcionarioId/pagamentos", authMiddleware, empresaVinculadaMiddleware, permissaoMiddleware("funcionarios.pagar"),
+    funcionarioController.listarPagamentos
+);
+
+//apagar pagamento lançado por engano
+router.delete("/:empresaId/funcionarios/:funcionarioId/pagamentos/:pagamentoId", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware, permissaoMiddleware("funcionarios.pagar"),
+    funcionarioController.apagarPagamento
+);
+
+//cargos disponiveis para a empresa (usado nos formularios)
+router.get("/:empresaId/cargos", authMiddleware, empresaVinculadaMiddleware,
+    funcionarioController.listarCargos
+);
 
 
 // Aceitar convite

@@ -40,7 +40,7 @@ Tabelas criadas:
 | Planos e cobrança | `planos`, `assinaturas`, `pagamentos` |
 | Empresas | `empresas`, `usuarios_empresas` |
 | Cargos e permissões | `cargos`, `permissoes`, `cargos_permissoes` |
-| Funcionários | `funcionarios`, `convites_empresa` |
+| Funcionários | `funcionarios`, `convites_empresa`, `pagamentos_funcionarios` |
 
 **Importante:** não versione dumps com dados reais (usuários, senhas, sessões). Mudanças na estrutura devem ser feitas no `database.sql`.
 
@@ -147,6 +147,48 @@ Se o link expirar ou o e-mail não chegar, o usuário pode pedir um novo:
 A resposta é sempre a mesma, exista ou não o e-mail, para não revelar quem está cadastrado. É preciso esperar 60 segundos entre dois pedidos, e cada reenvio invalida os links anteriores.
 
 Os tokens são gerados com Node.js Crypto, e apenas seus hashes SHA-256 são armazenados no MySQL.
+
+## Funcionários
+
+Todas as rotas ficam em `/empresas/:empresaId/...`, exigem login e vínculo ativo com a empresa. O proprietário pode tudo; os outros cargos dependem das permissões do cargo.
+
+| Método | Rota | Permissão | O que faz |
+|--------|------|-----------|-----------|
+| POST | `/funcionarios/convidar` | `funcionarios.convidar` | Envia convite por e-mail |
+| POST | `/funcionarios/cancelar` | `funcionarios.convidar` | Cancela convite pendente: `{ "conviteId": 1 }` ou `{ "funcionarioId": 1 }` |
+| GET | `/funcionarios` | `funcionarios.visualizar` | Lista a equipe (`?status=ATIVO`, `INATIVO` ou `CONVIDADO`) |
+| GET | `/funcionarios/:funcionarioId` | `funcionarios.visualizar` | Dados de um funcionário |
+| PUT | `/funcionarios/:funcionarioId` | `funcionarios.editar` | Edita `nome`, `telefone`, `cpf`, `salario`, `dataAdmissao` (campos não enviados ficam como estão) |
+| PATCH | `/funcionarios/:funcionarioId/cargo` | `funcionarios.editar` | Muda o cargo: `{ "cargoId": 2 }` |
+| PATCH | `/funcionarios/:funcionarioId/status` | `funcionarios.remover` | `{ "status": "INATIVO" }` tira o acesso; `"ATIVO"` devolve |
+| DELETE | `/funcionarios/:funcionarioId` | `funcionarios.remover` | Remove de vez (bloqueado se tiver pagamentos: inative em vez disso) |
+| POST | `/funcionarios/:funcionarioId/pagamentos` | `funcionarios.pagar` | Registra pagamento |
+| GET | `/funcionarios/:funcionarioId/pagamentos` | `funcionarios.pagar` | Histórico e total pago |
+| DELETE | `/funcionarios/:funcionarioId/pagamentos/:pagamentoId` | `funcionarios.pagar` | Apaga pagamento lançado por engano |
+| GET | `/cargos` | — | Cargos disponíveis para a empresa |
+
+Regras:
+
+- Ninguém altera o próprio cargo, status ou cadastro de funcionário.
+- Mudar o cargo de quem ainda está convidado altera o convite: o cargo novo vale quando a pessoa aceitar.
+- Cancelar o convite de quem nunca entrou na empresa tira a pessoa da lista. Quem já foi funcionário volta para `INATIVO`.
+- Convidado não pode ser pago nem inativado (cancele o convite).
+- Rotas que alteram dados exigem empresa `ATIVA`.
+
+Exemplo de pagamento:
+
+```json
+{
+  "tipo": "SALARIO",
+  "valor": 2500.50,
+  "referencia": "2026-11",
+  "dataPagamento": "2026-11-05",
+  "metodoPagamento": "PIX",
+  "observacao": "Salário de novembro"
+}
+```
+
+`tipo`: `SALARIO` (padrão), `ADIANTAMENTO`, `BONUS`, `COMISSAO` ou `OUTRO`. Sem `dataPagamento`, usa a data de hoje. Os pagamentos ficam na tabela `pagamentos_funcionarios` (a tabela `pagamentos` é a cobrança do plano).
 
 ## Próximas melhorias
 

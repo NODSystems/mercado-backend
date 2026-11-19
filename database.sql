@@ -245,6 +245,32 @@ CREATE TABLE IF NOT EXISTS convites_empresa (
         REFERENCES usuarios (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- Pagamentos feitos aos funcionários (salário, adiantamento, bônus...).
+-- Não confundir com a tabela "pagamentos", que é a cobrança do plano.
+CREATE TABLE IF NOT EXISTS pagamentos_funcionarios (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    funcionario_id INT NOT NULL,
+    tipo ENUM('SALARIO', 'ADIANTAMENTO', 'BONUS', 'COMISSAO', 'OUTRO') NOT NULL DEFAULT 'SALARIO',
+    valor DECIMAL(10,2) NOT NULL,
+    referencia CHAR(7) DEFAULT NULL, -- mês de competência, ex.: 2026-11
+    data_pagamento DATE NOT NULL,
+    metodo_pagamento VARCHAR(50) DEFAULT NULL,
+    observacao VARCHAR(255) DEFAULT NULL,
+    registrado_por INT NOT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_pf_empresa (empresa_id),
+    KEY idx_pf_funcionario (funcionario_id),
+    CONSTRAINT fk_pf_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    -- Funcionário com pagamentos não pode ser apagado (inative-o)
+    CONSTRAINT fk_pf_funcionario FOREIGN KEY (funcionario_id)
+        REFERENCES funcionarios (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_pf_registrado_por FOREIGN KEY (registrado_por)
+        REFERENCES usuarios (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- =====================================================================
 -- Dados iniciais (INSERT IGNORE: não duplica se já existirem)
 -- =====================================================================
@@ -276,7 +302,8 @@ INSERT IGNORE INTO permissoes (id, chave, nome, descricao, modulo) VALUES
     (14, 'funcionarios.convidar',   'Convidar funcionários',   'Enviar convites para funcionários.',         'Funcionários'),
     (15, 'funcionarios.editar',     'Editar funcionários',     'Alterar informações dos funcionários.',      'Funcionários'),
     (16, 'funcionarios.remover',    'Remover funcionários',    'Remover funcionários da empresa.',           'Funcionários'),
-    (17, 'relatorios.visualizar',   'Visualizar relatórios',   'Consultar relatórios da empresa.',           'Relatórios');
+    (17, 'relatorios.visualizar',   'Visualizar relatórios',   'Consultar relatórios da empresa.',           'Relatórios'),
+    (18, 'funcionarios.pagar',      'Pagar funcionários',      'Registrar e consultar pagamentos de funcionários.', 'Funcionários');
 
 -- Gerente: tudo, exceto remover funcionários
 INSERT IGNORE INTO cargos_permissoes (cargo_id, permissao_id) VALUES
