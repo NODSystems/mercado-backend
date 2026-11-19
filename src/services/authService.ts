@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 //o AppError permite declarar um erro e um status code e tambem enviar um arrey com os erros emcontrados 
 import { AppError } from "../config/AppError";
 import { API_URL } from "../config/urls";
+import { bytes, LIMITES } from "../utils/validacao";
 //se voce der um thow error normal ele ainda vai funcionar 
 
 export async function criar(nome: string, email: string, senha: string) {
@@ -34,6 +35,11 @@ export async function criar(nome: string, email: string, senha: string) {
             campo: "nome",
             mensagem: "Nome deve ter no mínimo 3 caracteres"
         });
+    } else if (nome.trim().length > LIMITES.nomeUsuario) {
+        erros.push({
+            campo: "nome",
+            mensagem: `Nome deve ter no máximo ${LIMITES.nomeUsuario} caracteres`
+        });
     }
 
     // 3. Verificar formato do email
@@ -46,6 +52,11 @@ export async function criar(nome: string, email: string, senha: string) {
             campo: "email",
             mensagem: "Informe um email válido"
         });
+    } else if (emailNormalizado.length > LIMITES.email) {
+        erros.push({
+            campo: "email",
+            mensagem: `E-mail deve ter no máximo ${LIMITES.email} caracteres`
+        });
     }
 
     // 4. Verificar tamanho da senha
@@ -53,6 +64,12 @@ export async function criar(nome: string, email: string, senha: string) {
         erros.push({
             campo: "senha",
             mensagem: "A senha deve ter pelo menos 8 caracteres"
+        });
+    } else if (bytes(senha) > LIMITES.senhaBytes) {
+        // Acima disso o bcrypt ignora o resto da senha sem avisar
+        erros.push({
+            campo: "senha",
+            mensagem: `A senha deve ter no máximo ${LIMITES.senhaBytes} caracteres`
         });
     }
 
@@ -65,7 +82,9 @@ export async function criar(nome: string, email: string, senha: string) {
         await usuarioDAO.buscarPorEmail(emailNormalizado);
 
     if (usuarioExistente) {
-        throw new AppError("Este email já está cadastrado", 400);
+        throw new AppError("Este email já está cadastrado", 400, [
+            { campo: "email", mensagem: "Este e-mail já está cadastrado" }
+        ]);
     }
 
     // Criptografando a senha antes de mandar para o banco de dados
@@ -300,7 +319,15 @@ export async function editar(nome: string, id: number) {
     }
 
     if (nome.trim().length < 3) {
-        throw new AppError("Nome deve ter mais de 3 letras", 400);
+        throw new AppError("Nome deve ter no mínimo 3 caracteres", 400, [
+            { campo: "nome", mensagem: "Nome deve ter no mínimo 3 caracteres" }
+        ]);
+    }
+
+    if (nome.trim().length > LIMITES.nomeUsuario) {
+        throw new AppError(`Nome deve ter no máximo ${LIMITES.nomeUsuario} caracteres`, 400, [
+            { campo: "nome", mensagem: `Nome deve ter no máximo ${LIMITES.nomeUsuario} caracteres` }
+        ]);
     }
 
 
@@ -382,6 +409,10 @@ export async function alterarSenha(senhaNova: string, id: number, sessaoAtual: s
 
     if (senhaNova.length < 8) {
         throw new AppError("Senha deve ter no mínimo 8 caracteres", 400);
+    }
+
+    if (bytes(senhaNova) > LIMITES.senhaBytes) {
+        throw new AppError(`Senha deve ter no máximo ${LIMITES.senhaBytes} caracteres`, 400);
     }
 
     const usuarios = await usuarioDAO.me(id)

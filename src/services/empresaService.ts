@@ -2,17 +2,17 @@
 import * as empresaDAO from "../dao/empresaDAO";
 import type { DadosEmpresa, EmpresaResumo } from "../dao/empresaDAO";
 import { AppError } from "../config/AppError";
+import {
+    cnpjValido,
+    ESTADOS_VALIDOS,
+    LIMITES,
+    REGEX_EMAIL,
+    somenteDigitos,
+    telefoneValido,
+    type ErroCampo
+} from "../utils/validacao";
 
 const LIMITE_EMPRESAS_FREE = 2;
-
-const ESTADOS_VALIDOS = [
-    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES",
-    "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
-    "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC",
-    "SP", "SE", "TO"
-];
-
-const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validarId(id: number, mensagem: string): void {
     if (!Number.isSafeInteger(id) || id <= 0) {
@@ -20,55 +20,23 @@ function validarId(id: number, mensagem: string): void {
     }
 }
 
-function validarDadosObrigatorios(dados: DadosEmpresa): void {
-    const camposObrigatorios: (keyof DadosEmpresa)[] = [
-        "razao_social",
-        "tipo_negocio",
-        "telefone",
-        "email_comercial",
-        "cep",
-        "estado",
-        "cidade",
-        "rua",
-        "numero"
-    ];
+// Nome amigável de cada campo, usado nas mensagens de erro
+const NOMES_CAMPOS: Record<string, string> = {
+    razao_social: "Razão social",
+    nome_fantasia: "Nome fantasia",
+    cnpj: "CNPJ",
+    tipo_negocio: "Tipo de negócio",
+    telefone: "Telefone",
+    email_comercial: "E-mail comercial",
+    cep: "CEP",
+    estado: "Estado",
+    cidade: "Cidade",
+    rua: "Rua",
+    numero: "Número"
+};
 
-    const erros: { campo: string; mensagem: string }[] = [];
-
-    for (const campo of camposObrigatorios) {
-        const valor = dados[campo];
-
-        if (typeof valor !== "string" || !valor.trim()) {
-            erros.push({
-                campo,
-                mensagem: `O campo ${campo} é obrigatório`
-            });
-        }
-    }
-
-    if (erros.length > 0) {
-        throw new AppError(
-            "Verifique os campos obrigatórios",
-            400,
-            erros
-        );
-    }
-
-    if (
-        dados.nome_fantasia != null &&
-        typeof dados.nome_fantasia !== "string"
-    ) {
-        throw new AppError("Nome fantasia inválido", 400);
-    }
-
-    if (
-        dados.cnpj != null &&
-        typeof dados.cnpj !== "string"
-    ) {
-        throw new AppError("CNPJ inválido", 400);
-    }
-}
-
+// Valida todos os campos de uma vez e devolve TODOS os erros, cada um
+// com o campo correspondente, para o frontend marcar o campo certo.
 function normalizarEValidarDados(
     dados: DadosEmpresa
 ): DadosEmpresa {
@@ -80,65 +48,113 @@ function normalizarEValidarDados(
         throw new AppError("Dados da empresa inválidos", 400);
     }
 
-    validarDadosObrigatorios(dados);
+    const erros: ErroCampo[] = [];
 
-    const email = dados.email_comercial.trim().toLowerCase();
+    const texto = (campo: keyof DadosEmpresa): string => {
+        const valor = dados[campo];
+        return typeof valor === "string" ? valor.trim() : "";
+    };
 
-    if (!REGEX_EMAIL.test(email)) {
-        throw new AppError("E-mail comercial inválido", 400);
+    const obrigatorio = (campo: keyof DadosEmpresa, limite: number): string => {
+        const valor = texto(campo);
+
+        if (!valor) {
+            erros.push({ campo, mensagem: `${NOMES_CAMPOS[campo]} é obrigatório` });
+        } else if (valor.length > limite) {
+            erros.push({ campo, mensagem: `${NOMES_CAMPOS[campo]} deve ter no máximo ${limite} caracteres` });
+        }
+
+        return valor;
+    };
+
+    const razao_social = obrigatorio("razao_social", LIMITES.razaoSocial);
+    const tipo_negocio = obrigatorio("tipo_negocio", LIMITES.tipoNegocio);
+    const cidade = obrigatorio("cidade", LIMITES.cidade);
+    const rua = obrigatorio("rua", LIMITES.rua);
+    const numero = obrigatorio("numero", LIMITES.numero);
+
+    // Opcionais
+    if (dados.nome_fantasia != null && typeof dados.nome_fantasia !== "string") {
+        erros.push({ campo: "nome_fantasia", mensagem: "Nome fantasia inválido" });
     }
 
-    const cnpjInformado = dados.cnpj?.trim() ?? "";
-    const cnpj = cnpjInformado
-        ? cnpjInformado.replace(/\D/g, "")
-        : null;
+    const nome_fantasia = texto("nome_fantasia") || null;
 
-    if (cnpj !== null && !/^\d{14}$/.test(cnpj)) {
-        throw new AppError(
-            "O CNPJ deve conter 14 dígitos",
-            400
-        );
+    if (nome_fantasia && nome_fantasia.length > LIMITES.nomeFantasia) {
+        erros.push({ campo: "nome_fantasia", mensagem: `Nome fantasia deve ter no máximo ${LIMITES.nomeFantasia} caracteres` });
     }
 
-    const cep = dados.cep.replace(/\D/g, "");
-
-    if (!/^\d{8}$/.test(cep)) {
-        throw new AppError(
-            "CEP inválido. Informe 8 dígitos",
-            400
-        );
+    if (dados.cnpj != null && typeof dados.cnpj !== "string") {
+        erros.push({ campo: "cnpj", mensagem: "CNPJ inválido" });
     }
 
-    const estado = dados.estado.trim().toUpperCase();
+    const cnpjDigitos = somenteDigitos(texto("cnpj"));
+    const cnpj = cnpjDigitos || null;
 
-    if (!ESTADOS_VALIDOS.includes(estado)) {
-        throw new AppError(
-            "Estado inválido. Informe uma UF válida",
-            400
-        );
+    if (texto("cnpj") && cnpj === null) {
+        erros.push({ campo: "cnpj", mensagem: "O CNPJ deve ter 14 dígitos" });
+    } else if (cnpj !== null) {
+        if (cnpj.length !== 14) {
+            erros.push({ campo: "cnpj", mensagem: "O CNPJ deve ter 14 dígitos" });
+        } else if (!cnpjValido(cnpj)) {
+            erros.push({ campo: "cnpj", mensagem: "CNPJ inválido. Confira os números" });
+        }
     }
 
-    const telefone = dados.telefone.replace(/\D/g, "");
+    // Contato
+    const telefoneTexto = texto("telefone");
+    const telefone = somenteDigitos(telefoneTexto);
 
-    if (telefone.length < 10 || telefone.length > 11) {
-        throw new AppError(
-            "Telefone inválido. Informe DDD e número válido",
-            400
-        );
+    if (!telefoneTexto) {
+        erros.push({ campo: "telefone", mensagem: "Telefone é obrigatório" });
+    } else if (!telefoneValido(telefone)) {
+        erros.push({ campo: "telefone", mensagem: "Telefone inválido. Informe DDD + número (10 ou 11 dígitos)" });
+    }
+
+    const email = texto("email_comercial").toLowerCase();
+
+    if (!email) {
+        erros.push({ campo: "email_comercial", mensagem: "E-mail comercial é obrigatório" });
+    } else if (email.length > LIMITES.email) {
+        erros.push({ campo: "email_comercial", mensagem: `E-mail deve ter no máximo ${LIMITES.email} caracteres` });
+    } else if (!REGEX_EMAIL.test(email)) {
+        erros.push({ campo: "email_comercial", mensagem: "E-mail comercial inválido" });
+    }
+
+    // Endereço
+    const cepTexto = texto("cep");
+    const cep = somenteDigitos(cepTexto);
+
+    if (!cepTexto) {
+        erros.push({ campo: "cep", mensagem: "CEP é obrigatório" });
+    } else if (!/^\d{8}$/.test(cep)) {
+        erros.push({ campo: "cep", mensagem: "CEP inválido. Informe 8 dígitos" });
+    }
+
+    const estado = texto("estado").toUpperCase();
+
+    if (!estado) {
+        erros.push({ campo: "estado", mensagem: "Estado é obrigatório" });
+    } else if (!ESTADOS_VALIDOS.includes(estado)) {
+        erros.push({ campo: "estado", mensagem: "Estado inválido. Escolha uma UF válida" });
+    }
+
+    if (erros.length > 0) {
+        throw new AppError("Verifique os campos destacados", 400, erros);
     }
 
     return {
-        razao_social: dados.razao_social.trim(),
-        nome_fantasia: dados.nome_fantasia?.trim() || null,
+        razao_social,
+        nome_fantasia,
         cnpj,
-        tipo_negocio: dados.tipo_negocio.trim(),
+        tipo_negocio,
         telefone,
         email_comercial: email,
         cep,
         estado,
-        cidade: dados.cidade.trim(),
-        rua: dados.rua.trim(),
-        numero: dados.numero.trim()
+        cidade,
+        rua,
+        numero
     };
 }
 
