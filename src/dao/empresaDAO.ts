@@ -279,22 +279,69 @@ export async function editar(
 
 // Excluir somente se o usuário for proprietário.
 // Exclusões relacionadas dependem das FKs e regras do banco.
+// Apaga a empresa e tudo que pertence a ela, numa transação.
+// Os dados são apagados em ordem (dos "filhos" para a empresa): um DELETE
+// direto falhava quando havia pagamentos de funcionário, porque esses
+// pagamentos impedem apagar o funcionário (fk_pf_funcionario RESTRICT).
 export async function apagar(
     empresaId: number,
     usuarioId: number
 ): Promise<boolean> {
-    const [resultado] = await pool.execute<ResultSetHeader>(
-        `DELETE e
-         FROM empresas e
-         INNER JOIN usuarios_empresas ue
-             ON ue.empresa_id = e.id
-         WHERE e.id = ?
-           AND ue.usuario_id = ?
-           AND ue.cargo = 'PROPRIETARIO'`,
-        [empresaId, usuarioId]
-    );
+    const conexao = await pool.getConnection();
 
-    return resultado.affectedRows > 0;
+    try {
+        await conexao.beginTransaction();
+
+        // Só o proprietário pode apagar (trava a linha durante a exclusão)
+        const [donos] = await conexao.execute<RowDataPacket[]>(
+            `SELECT e.id
+             FROM empresas e
+             INNER JOIN usuarios_empresas ue
+                 ON ue.empresa_id = e.id
+             WHERE e.id = ?
+               AND ue.usuario_id = ?
+               AND ue.cargo = 'PROPRIETARIO'
+             FOR UPDATE`,
+            [empresaId, usuarioId]
+        );
+
+        if (donos.length === 0) {
+            await conexao.rollback();
+            return false;
+        }
+
+        const tabelas = [
+            "pagamentos_funcionarios",
+            "convites_empresa",
+            "funcionarios",
+            "usuarios_empresas",
+            "pagamentos",
+            "assinaturas",
+        ];
+
+        for (const tabela of tabelas) {
+            await conexao.execute(`DELETE FROM ${tabela} WHERE empresa_id = ?`, [empresaId]);
+        }
+
+        // Cargos criados pela própria empresa (as permissões deles caem junto)
+        await conexao.execute(`DELETE FROM cargos WHERE empresa_id = ?`, [empresaId]);
+
+        const [resultado] = await conexao.execute<ResultSetHeader>(
+            `DELETE FROM empresas WHERE id = ?`,
+            [empresaId]
+        );
+
+        await conexao.commit();
+
+        return resultado.affectedRows > 0;
+
+    } catch (erro) {
+        await conexao.rollback();
+        throw erro;
+
+    } finally {
+        conexao.release();
+    }
 }
 
 // Contar empresas gratuitas pertencentes ao usuário.
