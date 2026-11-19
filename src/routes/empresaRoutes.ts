@@ -47,7 +47,7 @@ router.post("/:empresaId/funcionarios/convidar", authMiddleware, empresaVinculad
 );
 
 //rota  para cancelar convite 
-
+router.post("/:empresaId/funcionarios/cancelar", authMiddleware, empresaVinculadaMiddleware, empresaAtivaMiddleware,)
 
 
 // Aceitar convite

@@ -79,3 +79,23 @@ export async function aceitar(req: Request, res: Response, next: NextFunction) {
         next(error);
     }
 }
+
+
+// cancelar  convite pelo ID
+export async function cancelar(req: Request, res: Response, next: NextFunction) {
+    try {
+        
+
+       
+
+    } catch (error: any) {
+        if (error instanceof AppError) {
+            return res.status(error.statusCode).json({
+                mensagem: error.message,
+                erros: error.erros
+            });
+        }
+
+        next(error);
+    }
+}
