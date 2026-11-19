@@ -175,6 +175,13 @@ export async function apagar(req: Request, res: Response, next: NextFunction) {
 
         await empresaService.apagar(empresaId, usuarioId);
 
+        // A confirmação de senha vale para uma exclusão só
+        res.clearCookie("reauthToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax"
+        });
+
         return res.status(200).json({
             mensagem: "Empresa apagada com sucesso",
         });
