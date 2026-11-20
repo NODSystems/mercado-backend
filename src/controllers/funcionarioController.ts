@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import * as funcionarioService from "../services/funcionarioService";
+import * as permissaoDAO from "../dao/permissaoDAO";
 
 // Os erros (AppError) são respondidos pelo errorMiddleware.
 // O empresaId já foi validado pelos middlewares da rota.
@@ -187,6 +188,24 @@ export async function listarCargos(req: Request, res: Response, next: NextFuncti
             mensagem: "Cargos listados com sucesso",
             cargos
         });
+    } catch (error) {
+        return next(error);
+    }
+}
+
+// Permissões do usuário logado na empresa (o frontend usa para mostrar
+// só o que o cargo permite; o backend continua conferindo cada rota)
+export async function minhasPermissoes(req: Request, res: Response, next: NextFunction) {
+    try {
+        const empresaId = Number(req.params.empresaId);
+
+        const resultado = await permissaoDAO.listarDoUsuario(empresaId, req.usuario.id);
+
+        if (!resultado) {
+            return res.status(404).json({ mensagem: "Empresa não encontrada", erros: [] });
+        }
+
+        return res.status(200).json(resultado);
     } catch (error) {
         return next(error);
     }
