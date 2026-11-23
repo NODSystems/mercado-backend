@@ -373,6 +373,29 @@ CREATE TABLE IF NOT EXISTS movimentacoes_estoque (
 
 -- =====================================================================
 -- ---------------------------------------------------------------------
+-- Financeiro: lançamentos manuais (aluguel, energia, compras...)
+-- Vendas e pagamentos de funcionários entram sozinhos no financeiro.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS lancamentos_financeiros (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    tipo ENUM('ENTRADA', 'SAIDA') NOT NULL,
+    categoria VARCHAR(60) NOT NULL,
+    descricao VARCHAR(150) NOT NULL,
+    valor DECIMAL(12,2) NOT NULL,
+    data_lancamento DATE NOT NULL,
+    usuario_id INT DEFAULT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_lancamentos_empresa_data (empresa_id, data_lancamento),
+    CONSTRAINT fk_lancamentos_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_lancamentos_usuario FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------
 -- Integração de pagamentos (Asaas)
 -- ---------------------------------------------------------------------
 
@@ -403,9 +426,12 @@ CREATE TABLE IF NOT EXISTS webhook_eventos (
 
 -- O código cria toda empresa nova no plano de ID 1.
 INSERT IGNORE INTO planos (id, nome, slug, preco, limite_usuarios, limite_produtos, ativo) VALUES
-    (1, 'Plano Free (Limitado)', 'gratuito', 0.00, 1, 50, 1),
+    (1, 'Plano Free (Limitado)', 'gratuito', 0.00, 5, 50, 1),
     -- Plano pago de EXEMPLO para testar a cobrança no sandbox: ajustem nome, preço e limites
-    (2, 'Plano Essencial', 'essencial', 49.90, 5, NULL, 1);
+    (2, 'Plano Essencial', 'essencial', 49.90, 15, NULL, 1);
+
+-- Bancos criados antes desta versão: plano grátis passa de 1 para 5 usuários
+UPDATE planos SET limite_usuarios = 5 WHERE id = 1 AND limite_usuarios = 1;
 
 -- Cargos padrão do sistema (empresa_id NULL = disponíveis para todas as empresas)
 INSERT IGNORE INTO cargos (id, empresa_id, nome, descricao, predefinido) VALUES

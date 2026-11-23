@@ -320,6 +320,7 @@ export async function apagar(
             "movimentacoes_estoque",
             "vendas", // itens_venda saem junto (CASCADE)
             "produtos",
+            "lancamentos_financeiros",
         ];
 
         for (const tabela of tabelas) {
