@@ -303,12 +303,15 @@ INSERT IGNORE INTO permissoes (id, chave, nome, descricao, modulo) VALUES
     (15, 'funcionarios.editar',     'Editar funcionários',     'Alterar informações dos funcionários.',      'Funcionários'),
     (16, 'funcionarios.remover',    'Remover funcionários',    'Remover funcionários da empresa.',           'Funcionários'),
     (17, 'relatorios.visualizar',   'Visualizar relatórios',   'Consultar relatórios da empresa.',           'Relatórios'),
-    (18, 'funcionarios.pagar',      'Pagar funcionários',      'Registrar e consultar pagamentos de funcionários.', 'Funcionários');
+    (18, 'funcionarios.pagar',      'Pagar funcionários',      'Registrar e consultar pagamentos de funcionários.', 'Funcionários'),
+    (19, 'financeiro.visualizar',   'Ver financeiro',          'Consultar entradas, saídas e saldo.',        'Financeiro'),
+    (20, 'dados.visualizar',        'Ver dados da empresa',    'Consultar os dados cadastrais da empresa.',  'Empresa');
 
--- Gerente: tudo, exceto remover funcionários
+-- Gerente: tudo, exceto remover e pagar funcionários
 INSERT IGNORE INTO cargos_permissoes (cargo_id, permissao_id) VALUES
     (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9),
-    (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (1, 15), (1, 17);
+    (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (1, 15), (1, 17),
+    (1, 19), (1, 20);
 
 -- Vendedor
 INSERT IGNORE INTO cargos_permissoes (cargo_id, permissao_id) VALUES

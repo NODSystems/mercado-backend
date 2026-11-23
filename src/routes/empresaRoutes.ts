@@ -100,6 +100,11 @@ router.delete("/:empresaId/funcionarios/:funcionarioId/pagamentos/:pagamentoId",
     funcionarioController.apagarPagamento
 );
 
+//permissoes do usuario logado nesta empresa (o front esconde o que o cargo nao pode)
+router.get("/:empresaId/permissoes", authMiddleware, empresaVinculadaMiddleware,
+    funcionarioController.minhasPermissoes
+);
+
 //cargos disponiveis para a empresa (usado nos formularios)
 router.get("/:empresaId/cargos", authMiddleware, empresaVinculadaMiddleware,
     funcionarioController.listarCargos

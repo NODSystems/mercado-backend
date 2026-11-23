@@ -38,3 +38,43 @@ export async function possuiPermissao(empresaId: number, usuarioId: number, perm
 
     return rows[0].permitido === 1;
 }
+
+// Lista as permissões do usuário na empresa. O proprietário recebe
+// todas (ele tem acesso total, independentemente do cargo).
+export async function listarDoUsuario(
+    empresaId: number,
+    usuarioId: number
+): Promise<{ cargo: string; cargoNome: string | null; permissoes: string[] } | null> {
+    const [vinculos] = await pool.execute<RowDataPacket[]>(
+        `SELECT ue.cargo, ue.cargo_id, c.nome AS cargo_nome
+         FROM usuarios_empresas ue
+         LEFT JOIN cargos c ON c.id = ue.cargo_id
+         WHERE ue.empresa_id = ?
+           AND ue.usuario_id = ?
+         LIMIT 1`,
+        [empresaId, usuarioId]
+    );
+
+    const vinculo = vinculos[0];
+
+    if (!vinculo) return null;
+
+    const [linhas] = vinculo.cargo === "PROPRIETARIO"
+        ? await pool.execute<RowDataPacket[]>(
+            `SELECT chave FROM permissoes ORDER BY chave`
+        )
+        : await pool.execute<RowDataPacket[]>(
+            `SELECT p.chave
+             FROM cargos_permissoes cp
+             INNER JOIN permissoes p ON p.id = cp.permissao_id
+             WHERE cp.cargo_id = ?
+             ORDER BY p.chave`,
+            [vinculo.cargo_id ?? 0]
+        );
+
+    return {
+        cargo: vinculo.cargo,
+        cargoNome: vinculo.cargo_nome ?? null,
+        permissoes: linhas.map((l) => String(l.chave))
+    };
+}
