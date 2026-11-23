@@ -20,6 +20,7 @@ import { permissaoMiddleware } from "../middlewares/permissaoMiddleware";
 import * as produtoController from "../controllers/produtoController";
 import * as vendaController from "../controllers/vendaController";
 import * as assinaturaController from "../controllers/assinaturaController";
+import * as financeiroController from "../controllers/financeiroController";
 
 
 const router = express.Router();
@@ -161,6 +162,18 @@ router.get("/:empresaId/vendas/:vendaId", ...base, permissaoMiddleware("vendas.v
 
 //cancelar venda { motivo } — devolve ao estoque
 router.post("/:empresaId/vendas/:vendaId/cancelar", ...base, empresaAtivaMiddleware, permissaoMiddleware("vendas.cancelar"), vendaController.cancelar);
+
+
+// ===================== FINANCEIRO =====================
+
+//entradas e saidas do periodo: vendas e pagamentos da equipe entram sozinhos + lancamentos manuais
+router.get("/:empresaId/financeiro", ...base, permissaoMiddleware("financeiro.visualizar"), financeiroController.listar);
+
+//lancamento manual { tipo, categoria, descricao, valor, data }
+router.post("/:empresaId/financeiro/lancamentos", ...base, empresaAtivaMiddleware, permissaoMiddleware("financeiro.visualizar"), financeiroController.lancar);
+
+//excluir lancamento manual
+router.delete("/:empresaId/financeiro/lancamentos/:lancamentoId", ...base, empresaAtivaMiddleware, permissaoMiddleware("financeiro.visualizar"), financeiroController.apagar);
 
 
 // ===================== PLANO E ASSINATURA (Asaas) =====================

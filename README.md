@@ -43,6 +43,7 @@ Tabelas criadas:
 | Funcionários | `funcionarios`, `convites_empresa`, `pagamentos_funcionarios` |
 | Produtos e estoque | `produtos`, `movimentacoes_estoque` |
 | Vendas (PDV) | `vendas`, `itens_venda` |
+| Financeiro | `lancamentos_financeiros` |
 
 **Importante:** não versione dumps com dados reais (usuários, senhas, sessões). Mudanças na estrutura devem ser feitas no `database.sql`.
 
@@ -264,6 +265,34 @@ Movimentação: `{ "tipo": "ENTRADA" | "SAIDA" | "AJUSTE", "quantidade": 10, "cu
 - Tudo acontece numa transação com os produtos travados: se faltar estoque de um item, nada é gravado. Duas vendas ao mesmo tempo não vendem a mesma unidade duas vezes.
 - `formaPagamento`: `DINHEIRO` (exige `valorRecebido`), `PIX`, `DEBITO` ou `CREDITO`.
 - Quem não tem `relatorios.visualizar` (ex.: vendedor) vê só as próprias vendas.
+
+## Financeiro
+
+| Método | Rota | Permissão | O que faz |
+|--------|------|-----------|-----------|
+| GET | `/empresas/:empresaId/financeiro` | `financeiro.visualizar` | Entradas e saídas do período (`?inicio=&fim=`; o padrão é o mês atual) |
+| POST | `/empresas/:empresaId/financeiro/lancamentos` | `financeiro.visualizar` | Cria um lançamento: `{ "tipo": "SAIDA", "categoria": "Aluguel", "descricao": "...", "valor": 1500, "data": "2026-11-03" }` |
+| DELETE | `/empresas/:empresaId/financeiro/lancamentos/:id` | `financeiro.visualizar` | Exclui um lançamento manual |
+
+O que entra sozinho no financeiro:
+- As vendas concluídas, como entradas somadas por dia.
+- Os pagamentos de funcionários, como saídas.
+
+Aluguel, contas e compras são lançados à mão.
+
+## Dados para apresentação
+
+```bash
+npm run demo
+```
+
+Cria o "Mercado Demonstração" com 22 produtos, cerca de 30 dias de vendas, reposições de estoque, salários e contas. Todos os dados são fictícios.
+
+Pode rodar de novo: o script apaga a demonstração anterior e cria outra. Contas (senha `demo12345`):
+- `dono@demo.nod`
+- `gerente@demo.nod`
+- `vendedor@demo.nod`
+- `estoque@demo.nod`
 
 ## Plano e assinatura (Asaas)
 
