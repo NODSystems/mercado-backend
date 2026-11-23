@@ -317,6 +317,9 @@ export async function apagar(
             "usuarios_empresas",
             "pagamentos",
             "assinaturas",
+            "movimentacoes_estoque",
+            "vendas", // itens_venda saem junto (CASCADE)
+            "produtos",
         ];
 
         for (const tabela of tabelas) {
