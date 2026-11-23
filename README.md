@@ -37,7 +37,7 @@ Tabelas criadas:
 | Grupo | Tabelas |
 |-------|---------|
 | Usuários e autenticação | `usuarios`, `sessions`, `verificacao_email` |
-| Planos e cobrança | `planos`, `assinaturas`, `pagamentos` |
+| Planos e cobrança | `planos`, `assinaturas`, `pagamentos`, `gateway_clientes`, `webhook_eventos` |
 | Empresas | `empresas`, `usuarios_empresas` |
 | Cargos e permissões | `cargos`, `permissoes`, `cargos_permissoes` |
 | Funcionários | `funcionarios`, `convites_empresa`, `pagamentos_funcionarios` |
@@ -75,6 +75,11 @@ SMTP_PASS=sua_senha_de_app
 
 # Opcional: base pública usada para sugerir o nome pelo código de barras
 OPEN_FOOD_FACTS_URL=https://world.openfoodfacts.org
+
+# Pagamentos (Asaas). Sem a chave, o resto do sistema funciona normalmente
+ASAAS_API_URL=https://api-sandbox.asaas.com/v3
+ASAAS_API_KEY=sua_chave_do_sandbox
+ASAAS_WEBHOOK_TOKEN=um_token_longo_aleatorio_de_32_a_255_caracteres
 ```
 
 ### Descrição das variáveis
@@ -95,6 +100,9 @@ OPEN_FOOD_FACTS_URL=https://world.openfoodfacts.org
 | `SMTP_PORT`    | Porta SMTP                     |
 | `SMTP_USER`    | E-mail remetente               |
 | `SMTP_PASS`    | Senha de app do e-mail         |
+| `ASAAS_API_URL` | `https://api-sandbox.asaas.com/v3` (testes) ou `https://api.asaas.com/v3` (produção) |
+| `ASAAS_API_KEY` | Chave de API do Asaas (`$aact_hmlg_...` no sandbox) |
+| `ASAAS_WEBHOOK_TOKEN` | Token que o Asaas envia no header `asaas-access-token` do webhook |
 | `OPEN_FOOD_FACTS_URL` | Opcional. Base pública de produtos consultada no cadastro por código de barras |
 
 
@@ -256,6 +264,43 @@ Movimentação: `{ "tipo": "ENTRADA" | "SAIDA" | "AJUSTE", "quantidade": 10, "cu
 - Tudo acontece numa transação com os produtos travados: se faltar estoque de um item, nada é gravado. Duas vendas ao mesmo tempo não vendem a mesma unidade duas vezes.
 - `formaPagamento`: `DINHEIRO` (exige `valorRecebido`), `PIX`, `DEBITO` ou `CREDITO`.
 - Quem não tem `relatorios.visualizar` (ex.: vendedor) vê só as próprias vendas.
+
+## Plano e assinatura (Asaas)
+
+A cobrança do plano usa o [Asaas](https://docs.asaas.com). O cartão é digitado na página de fatura do próprio Asaas, então nenhum dado de cartão passa pelo nosso servidor.
+
+| Método | Rota | Quem | O que faz |
+|--------|------|------|-----------|
+| GET | `/empresas/planos` | logado | Planos disponíveis |
+| GET | `/empresas/:empresaId/assinatura` | `dados.visualizar` | Plano atual, assinatura e últimos pagamentos |
+| POST | `/empresas/:empresaId/assinatura` | proprietário | `{ "planoId": 2, "formaPagamento": "PIX" }` e devolve `linkPagamento` |
+| DELETE | `/empresas/:empresaId/assinatura` | proprietário + reauth | Cancela no Asaas e volta para o plano grátis |
+| POST | `/webhooks/asaas` | Asaas | Recebe os eventos (valida `asaas-access-token`) |
+
+`formaPagamento`: `PIX`, `BOLETO`, `CREDIT_CARD` ou `UNDEFINED`. Com `UNDEFINED`, a pessoa escolhe na fatura.
+
+Fluxo:
+
+1. O dono assina um plano. O backend cria o cliente (com o CNPJ da empresa) e uma assinatura mensal no Asaas. A assinatura fica `pendente`.
+2. O dono paga pelo `linkPagamento`.
+3. O Asaas chama o webhook:
+   - `PAYMENT_CONFIRMED` ou `PAYMENT_RECEIVED`: a assinatura fica `ativa` e a empresa muda de plano.
+   - `PAYMENT_OVERDUE`: a assinatura fica `atrasada`.
+   - `SUBSCRIPTION_DELETED`: a empresa volta para o plano grátis.
+4. Eventos repetidos são ignorados (tabela `webhook_eventos`).
+5. Ao apagar a empresa, a assinatura é cancelada no Asaas antes da exclusão.
+
+### Configurar o sandbox
+
+1. Crie uma conta em https://sandbox.asaas.com e gere a chave em **Integrações → Chaves de API**.
+2. Coloque `ASAAS_API_KEY` e um `ASAAS_WEBHOOK_TOKEN` no `.env`.
+3. O Asaas precisa enxergar o backend. Em desenvolvimento, exponha a porta com um túnel (ngrok, Cloudflare Tunnel) e cadastre o webhook em **Integrações → Webhooks**:
+   - URL: `https://SEU-TUNEL/webhooks/asaas`
+   - Token de autenticação: o mesmo `ASAAS_WEBHOOK_TOKEN`
+   - Eventos: cobranças e assinaturas
+4. No sandbox, a fatura tem um botão para simular o pagamento.
+
+O plano 2 ("Plano Essencial", R$ 49,90) do `database.sql` é **exemplo** para testar. Ajustem nome, preço e limites antes de usar de verdade.
 
 ## Próximas melhorias
 

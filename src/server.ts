@@ -12,6 +12,7 @@
     import authRoutes from "./routes/authRoutes";
     import empresaRoutes from "./routes/empresaRoutes"
     import adminRoutes from "./routes/adminRoutes"
+    import webhookRoutes from "./routes/webhookRoutes"
 
 //impotando Middleware
     import { errorMiddleware } from "./middlewares/errorMiddleware";
@@ -41,6 +42,7 @@
         app.use("/auth", authRoutes);
         app.use("/empresas", empresaRoutes);
         app.use("/admin", adminRoutes); 
+        app.use("/webhooks", webhookRoutes);
 
         
 // adicionando Middleware

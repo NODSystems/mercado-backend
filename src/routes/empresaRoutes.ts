@@ -19,6 +19,7 @@ import * as funcionarioController from "../controllers/funcionarioController";
 import { permissaoMiddleware } from "../middlewares/permissaoMiddleware";
 import * as produtoController from "../controllers/produtoController";
 import * as vendaController from "../controllers/vendaController";
+import * as assinaturaController from "../controllers/assinaturaController";
 
 
 const router = express.Router();
@@ -160,6 +161,21 @@ router.get("/:empresaId/vendas/:vendaId", ...base, permissaoMiddleware("vendas.v
 
 //cancelar venda { motivo } — devolve ao estoque
 router.post("/:empresaId/vendas/:vendaId/cancelar", ...base, empresaAtivaMiddleware, permissaoMiddleware("vendas.cancelar"), vendaController.cancelar);
+
+
+// ===================== PLANO E ASSINATURA (Asaas) =====================
+
+//planos disponiveis
+router.get("/planos", authMiddleware, assinaturaController.listarPlanos);
+
+//plano atual, assinatura e pagamentos da empresa (so o dono gerencia; quem ve os dados da empresa pode consultar)
+router.get("/:empresaId/assinatura", ...base, permissaoMiddleware("dados.visualizar"), assinaturaController.consultar);
+
+//assinar plano pago { planoId, formaPagamento } -> devolve o link da fatura (so o proprietario)
+router.post("/:empresaId/assinatura", ...base, assinaturaController.assinar);
+
+//cancelar assinatura (so o proprietario, pede a senha de novo)
+router.delete("/:empresaId/assinatura", ...base, reauthMiddleware, assinaturaController.cancelar);
 
 
 // Aceitar convite

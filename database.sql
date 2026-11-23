@@ -372,12 +372,40 @@ CREATE TABLE IF NOT EXISTS movimentacoes_estoque (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- =====================================================================
+-- ---------------------------------------------------------------------
+-- Integração de pagamentos (Asaas)
+-- ---------------------------------------------------------------------
+
+-- Cliente da empresa no gateway (o Asaas cobra um "customer")
+CREATE TABLE IF NOT EXISTS gateway_clientes (
+    empresa_id INT NOT NULL,
+    gateway VARCHAR(30) NOT NULL DEFAULT 'asaas',
+    customer_id VARCHAR(150) NOT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (empresa_id, gateway),
+    UNIQUE KEY uk_gateway_cliente (gateway, customer_id),
+    CONSTRAINT fk_gateway_clientes_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Eventos de webhook já recebidos (o Asaas pode reenviar o mesmo evento)
+CREATE TABLE IF NOT EXISTS webhook_eventos (
+    id VARCHAR(150) NOT NULL,
+    gateway VARCHAR(30) NOT NULL DEFAULT 'asaas',
+    evento VARCHAR(60) NOT NULL,
+    referencia VARCHAR(150) DEFAULT NULL,
+    data_recebimento DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (gateway, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- Dados iniciais (INSERT IGNORE: não duplica se já existirem)
 -- =====================================================================
 
 -- O código cria toda empresa nova no plano de ID 1.
 INSERT IGNORE INTO planos (id, nome, slug, preco, limite_usuarios, limite_produtos, ativo) VALUES
-    (1, 'Plano Free (Limitado)', 'gratuito', 0.00, 1, 50, 1);
+    (1, 'Plano Free (Limitado)', 'gratuito', 0.00, 1, 50, 1),
+    -- Plano pago de EXEMPLO para testar a cobrança no sandbox: ajustem nome, preço e limites
+    (2, 'Plano Essencial', 'essencial', 49.90, 5, NULL, 1);
 
 -- Cargos padrão do sistema (empresa_id NULL = disponíveis para todas as empresas)
 INSERT IGNORE INTO cargos (id, empresa_id, nome, descricao, predefinido) VALUES
