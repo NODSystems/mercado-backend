@@ -271,6 +271,106 @@ CREATE TABLE IF NOT EXISTS pagamentos_funcionarios (
         REFERENCES usuarios (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- ---------------------------------------------------------------------
+-- Produtos, estoque e vendas
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS produtos (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    nome VARCHAR(150) NOT NULL,
+    -- Código de barras de fábrica (EAN-13/EAN-8/UPC) ou interno gerado
+    -- pelo sistema para itens sem código (começa com 2: uso interno)
+    codigo_barras VARCHAR(50) DEFAULT NULL,
+    categoria VARCHAR(80) DEFAULT NULL,
+    unidade ENUM('UN', 'KG', 'L', 'CX') NOT NULL DEFAULT 'UN',
+    preco_venda DECIMAL(10,2) NOT NULL,
+    preco_custo DECIMAL(10,2) DEFAULT NULL,
+    estoque_atual DECIMAL(12,3) NOT NULL DEFAULT 0.000,
+    estoque_minimo DECIMAL(12,3) NOT NULL DEFAULT 0.000,
+    ativo TINYINT(1) NOT NULL DEFAULT 1,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_atualizacao DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_produto_empresa_codigo (empresa_id, codigo_barras),
+    KEY idx_produtos_empresa_nome (empresa_id, nome),
+    CONSTRAINT fk_produtos_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS vendas (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    usuario_id INT DEFAULT NULL, -- quem fez a venda
+    subtotal DECIMAL(10,2) NOT NULL,
+    desconto DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    total DECIMAL(10,2) NOT NULL,
+    forma_pagamento ENUM('DINHEIRO', 'PIX', 'DEBITO', 'CREDITO') NOT NULL,
+    valor_recebido DECIMAL(10,2) DEFAULT NULL,
+    troco DECIMAL(10,2) DEFAULT NULL,
+    status ENUM('CONCLUIDA', 'CANCELADA') NOT NULL DEFAULT 'CONCLUIDA',
+    cancelada_por INT DEFAULT NULL,
+    cancelada_em DATETIME DEFAULT NULL,
+    motivo_cancelamento VARCHAR(255) DEFAULT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_vendas_empresa_data (empresa_id, data_criacao),
+    CONSTRAINT fk_vendas_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_vendas_usuario FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE SET NULL,
+    CONSTRAINT fk_vendas_cancelada_por FOREIGN KEY (cancelada_por)
+        REFERENCES usuarios (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Os itens guardam nome e preço do momento da venda: se o produto mudar
+-- de preço ou for desativado depois, a venda antiga continua correta.
+CREATE TABLE IF NOT EXISTS itens_venda (
+    id INT NOT NULL AUTO_INCREMENT,
+    venda_id INT NOT NULL,
+    produto_id INT DEFAULT NULL,
+    nome_produto VARCHAR(150) NOT NULL,
+    codigo_barras VARCHAR(50) DEFAULT NULL,
+    unidade ENUM('UN', 'KG', 'L', 'CX') NOT NULL DEFAULT 'UN',
+    quantidade DECIMAL(12,3) NOT NULL,
+    preco_unitario DECIMAL(10,2) NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_itens_venda (venda_id),
+    KEY idx_itens_produto (produto_id),
+    CONSTRAINT fk_itens_venda FOREIGN KEY (venda_id)
+        REFERENCES vendas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_itens_produto FOREIGN KEY (produto_id)
+        REFERENCES produtos (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Histórico de tudo que mexe no estoque (entrada, saída, ajuste, venda)
+CREATE TABLE IF NOT EXISTS movimentacoes_estoque (
+    id INT NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    produto_id INT NOT NULL,
+    tipo ENUM('ENTRADA', 'SAIDA', 'AJUSTE', 'VENDA', 'CANCELAMENTO_VENDA') NOT NULL,
+    quantidade DECIMAL(12,3) NOT NULL, -- positiva soma, negativa subtrai
+    estoque_anterior DECIMAL(12,3) NOT NULL,
+    estoque_posterior DECIMAL(12,3) NOT NULL,
+    custo_unitario DECIMAL(10,2) DEFAULT NULL,
+    motivo VARCHAR(255) DEFAULT NULL,
+    venda_id INT DEFAULT NULL,
+    usuario_id INT DEFAULT NULL,
+    data_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_mov_produto_data (produto_id, data_criacao),
+    KEY idx_mov_empresa_data (empresa_id, data_criacao),
+    CONSTRAINT fk_mov_empresa FOREIGN KEY (empresa_id)
+        REFERENCES empresas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_mov_produto FOREIGN KEY (produto_id)
+        REFERENCES produtos (id) ON DELETE CASCADE,
+    CONSTRAINT fk_mov_venda FOREIGN KEY (venda_id)
+        REFERENCES vendas (id) ON DELETE SET NULL,
+    CONSTRAINT fk_mov_usuario FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- =====================================================================
 -- Dados iniciais (INSERT IGNORE: não duplica se já existirem)
 -- =====================================================================

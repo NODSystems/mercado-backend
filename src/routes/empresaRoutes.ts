@@ -17,6 +17,8 @@ import { empresaVinculadaMiddleware } from "../middlewares/empresaVinculadaMiddl
 import * as conviteController from "../controllers/conviteController";
 import * as funcionarioController from "../controllers/funcionarioController";
 import { permissaoMiddleware } from "../middlewares/permissaoMiddleware";
+import * as produtoController from "../controllers/produtoController";
+import * as vendaController from "../controllers/vendaController";
 
 
 const router = express.Router();
@@ -109,6 +111,55 @@ router.get("/:empresaId/permissoes", authMiddleware, empresaVinculadaMiddleware,
 router.get("/:empresaId/cargos", authMiddleware, empresaVinculadaMiddleware,
     funcionarioController.listarCargos
 );
+
+
+// ===================== PRODUTOS E ESTOQUE =====================
+const base = [authMiddleware, empresaVinculadaMiddleware];
+
+//listar produtos (?busca=&inativos=1&estoqueBaixo=1)
+router.get("/:empresaId/produtos", ...base, permissaoMiddleware("produtos.visualizar"), produtoController.listar);
+
+//buscar pelo codigo de barras (PDV ao bipar)
+router.get("/:empresaId/produtos/codigo/:codigo", ...base, permissaoMiddleware("produtos.visualizar"), produtoController.buscarPorCodigo);
+
+//consultar o codigo numa base publica (Open Food Facts) para sugerir o nome no cadastro
+router.get("/:empresaId/produtos/consulta-codigo/:codigo", ...base, permissaoMiddleware("produtos.cadastrar"), produtoController.consultarCodigo);
+
+//buscar um produto
+router.get("/:empresaId/produtos/:produtoId", ...base, permissaoMiddleware("produtos.visualizar"), produtoController.buscar);
+
+//cadastrar { nome, codigoBarras?, categoria?, unidade, precoVenda, precoCusto?, estoqueMinimo?, estoqueInicial? }
+router.post("/:empresaId/produtos", ...base, empresaAtivaMiddleware, permissaoMiddleware("produtos.cadastrar"), produtoController.criar);
+
+//editar dados do produto (o estoque muda so por movimentacao)
+router.put("/:empresaId/produtos/:produtoId", ...base, empresaAtivaMiddleware, permissaoMiddleware("produtos.editar"), produtoController.editar);
+
+//ativar/desativar { ativo }
+router.patch("/:empresaId/produtos/:produtoId/ativo", ...base, empresaAtivaMiddleware, permissaoMiddleware("produtos.editar"), produtoController.alterarAtivo);
+
+//excluir (se ja foi vendido, so desativa)
+router.delete("/:empresaId/produtos/:produtoId", ...base, empresaAtivaMiddleware, permissaoMiddleware("produtos.excluir"), produtoController.remover);
+
+//entrada, saida ou ajuste de estoque { tipo, quantidade, custoUnitario?, motivo? }
+router.post("/:empresaId/produtos/:produtoId/movimentacoes", ...base, empresaAtivaMiddleware, permissaoMiddleware("estoque.movimentar"), produtoController.movimentar);
+
+//historico de movimentacoes do produto
+router.get("/:empresaId/produtos/:produtoId/movimentacoes", ...base, permissaoMiddleware("estoque.visualizar"), produtoController.listarMovimentacoes);
+
+
+// ===================== VENDAS (PDV) =====================
+
+//registrar venda { itens: [{ produtoId, quantidade }], formaPagamento, desconto?, valorRecebido? }
+router.post("/:empresaId/vendas", ...base, empresaAtivaMiddleware, permissaoMiddleware("vendas.realizar"), vendaController.registrar);
+
+//listar vendas (?inicio=&fim=&status=) — vendedor ve so as proprias
+router.get("/:empresaId/vendas", ...base, permissaoMiddleware("vendas.visualizar"), vendaController.listar);
+
+//buscar uma venda com os itens
+router.get("/:empresaId/vendas/:vendaId", ...base, permissaoMiddleware("vendas.visualizar"), vendaController.buscar);
+
+//cancelar venda { motivo } — devolve ao estoque
+router.post("/:empresaId/vendas/:vendaId/cancelar", ...base, empresaAtivaMiddleware, permissaoMiddleware("vendas.cancelar"), vendaController.cancelar);
 
 
 // Aceitar convite

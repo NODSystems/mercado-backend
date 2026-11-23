@@ -41,6 +41,8 @@ Tabelas criadas:
 | Empresas | `empresas`, `usuarios_empresas` |
 | Cargos e permissões | `cargos`, `permissoes`, `cargos_permissoes` |
 | Funcionários | `funcionarios`, `convites_empresa`, `pagamentos_funcionarios` |
+| Produtos e estoque | `produtos`, `movimentacoes_estoque` |
+| Vendas (PDV) | `vendas`, `itens_venda` |
 
 **Importante:** não versione dumps com dados reais (usuários, senhas, sessões). Mudanças na estrutura devem ser feitas no `database.sql`.
 
@@ -70,6 +72,9 @@ SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=seu_email@gmail.com
 SMTP_PASS=sua_senha_de_app
+
+# Opcional: base pública usada para sugerir o nome pelo código de barras
+OPEN_FOOD_FACTS_URL=https://world.openfoodfacts.org
 ```
 
 ### Descrição das variáveis
@@ -90,6 +95,7 @@ SMTP_PASS=sua_senha_de_app
 | `SMTP_PORT`    | Porta SMTP                     |
 | `SMTP_USER`    | E-mail remetente               |
 | `SMTP_PASS`    | Senha de app do e-mail         |
+| `OPEN_FOOD_FACTS_URL` | Opcional. Base pública de produtos consultada no cadastro por código de barras |
 
 
 **Importante:** o arquivo `.env` contém credenciais privadas e não deve ser enviado ao GitHub. O `.env.example` deve conter as mesmas variáveis, mas sem senhas reais.
@@ -189,6 +195,67 @@ Exemplo de pagamento:
 ```
 
 `tipo`: `SALARIO` (padrão), `ADIANTAMENTO`, `BONUS`, `COMISSAO` ou `OUTRO`. Sem `dataPagamento`, usa a data de hoje. Os pagamentos ficam na tabela `pagamentos_funcionarios` (a tabela `pagamentos` é a cobrança do plano).
+
+## Produtos e estoque
+
+Rotas em `/empresas/:empresaId/produtos`.
+
+| Método | Rota | Permissão | O que faz |
+|--------|------|-----------|-----------|
+| GET | `/produtos` | `produtos.visualizar` | Lista (`?busca=`, `?inativos=1`, `?estoqueBaixo=1`) |
+| GET | `/produtos/codigo/:codigo` | `produtos.visualizar` | Busca pelo código de barras (usado pelo PDV) |
+| GET | `/produtos/consulta-codigo/:codigo` | `produtos.cadastrar` | Consulta o código no Open Food Facts para sugerir o nome |
+| GET | `/produtos/:produtoId` | `produtos.visualizar` | Dados de um produto |
+| POST | `/produtos` | `produtos.cadastrar` | Cadastra |
+| PUT | `/produtos/:produtoId` | `produtos.editar` | Edita os dados (o estoque só muda por movimentação) |
+| PATCH | `/produtos/:produtoId/ativo` | `produtos.editar` | `{ "ativo": false }` desativa; `true` reativa |
+| DELETE | `/produtos/:produtoId` | `produtos.excluir` | Apaga; se já foi vendido, só desativa |
+| POST | `/produtos/:produtoId/movimentacoes` | `estoque.movimentar` | Entrada, saída ou ajuste |
+| GET | `/produtos/:produtoId/movimentacoes` | `estoque.visualizar` | Histórico do produto |
+
+Cadastro:
+
+```json
+{
+  "nome": "Arroz Tio João 5kg",
+  "codigoBarras": "7893500020110",
+  "categoria": "Mercearia",
+  "unidade": "UN",
+  "precoVenda": 27.90,
+  "precoCusto": 21.50,
+  "estoqueMinimo": 5,
+  "estoqueInicial": 20
+}
+```
+
+- `unidade`: `UN`, `KG`, `L` ou `CX`. `UN` e `CX` só aceitam quantidades inteiras; `KG` e `L` aceitam até 3 casas.
+- Sem `codigoBarras`, o sistema gera um EAN-13 interno começando com `2` (faixa reservada para uso da loja), que pode ser impresso em etiqueta.
+- O código é único por empresa. O plano limita a quantidade de produtos ativos (`planos.limite_produtos`).
+
+Movimentação: `{ "tipo": "ENTRADA" | "SAIDA" | "AJUSTE", "quantidade": 10, "custoUnitario": 21.50, "motivo": "..." }`. `AJUSTE` define o valor contado; `SAIDA` e `AJUSTE` exigem motivo; entrada com custo atualiza o preço de custo. Toda mudança fica registrada em `movimentacoes_estoque`, inclusive as vendas e os cancelamentos.
+
+## Vendas (PDV)
+
+| Método | Rota | Permissão | O que faz |
+|--------|------|-----------|-----------|
+| POST | `/vendas` | `vendas.realizar` | Registra a venda |
+| GET | `/vendas` | `vendas.visualizar` | Lista (`?inicio=AAAA-MM-DD&fim=AAAA-MM-DD&status=`; padrão: hoje) |
+| GET | `/vendas/:vendaId` | `vendas.visualizar` | Venda com os itens |
+| POST | `/vendas/:vendaId/cancelar` | `vendas.cancelar` | `{ "motivo": "..." }` cancela e devolve ao estoque |
+
+```json
+{
+  "itens": [{ "produtoId": 1, "quantidade": 2 }, { "produtoId": 7, "quantidade": 0.75 }],
+  "formaPagamento": "DINHEIRO",
+  "desconto": 1.00,
+  "valorRecebido": 100
+}
+```
+
+- O preço vem do cadastro, nunca da tela. O total e o troco são calculados no backend.
+- Tudo acontece numa transação com os produtos travados: se faltar estoque de um item, nada é gravado. Duas vendas ao mesmo tempo não vendem a mesma unidade duas vezes.
+- `formaPagamento`: `DINHEIRO` (exige `valorRecebido`), `PIX`, `DEBITO` ou `CREDITO`.
+- Quem não tem `relatorios.visualizar` (ex.: vendedor) vê só as próprias vendas.
 
 ## Próximas melhorias
 
