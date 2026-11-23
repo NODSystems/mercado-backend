@@ -2,6 +2,7 @@
 import * as empresaDAO from "../dao/empresaDAO";
 import type { DadosEmpresa, EmpresaResumo } from "../dao/empresaDAO";
 import { AppError } from "../config/AppError";
+import { cancelarAntesDeApagar } from "./assinaturaService";
 import {
     cnpjValido,
     ESTADOS_VALIDOS,
@@ -249,6 +250,9 @@ export async function apagar(
 ): Promise<boolean> {
     validarId(empresaId, "Empresa inválida");
     validarId(usuarioId, "Usuário inválido");
+
+    // Para a cobrança do plano pago antes de apagar
+    await cancelarAntesDeApagar(empresaId, usuarioId);
 
     const resultado = await empresaDAO.apagar(
         empresaId,
