@@ -1,6 +1,6 @@
 import pool from "../config/database";
-import { RowDataPacket, ResultSetHeader } from "mysql2";
-import { PoolConnection } from "mysql2/promise";
+import { RowDataPacket, ResultSetHeader } from "../config/database";
+import { PoolConnection } from "../config/database";
 import { Empresa } from "../models/empresa";
 import { AppError } from "../config/AppError";
 
@@ -224,21 +224,21 @@ export async function editar(
 ): Promise<boolean> {
     const [resultado] = await pool.execute<ResultSetHeader>(
         `UPDATE empresas e
-         INNER JOIN usuarios_empresas ue
-             ON ue.empresa_id = e.id
          SET
-             e.razao_social = ?,
-             e.nome_fantasia = ?,
-             e.cnpj = ?,
-             e.tipo_negocio = ?,
-             e.telefone = ?,
-             e.email_comercial = ?,
-             e.cep = ?,
-             e.estado = ?,
-             e.cidade = ?,
-             e.rua = ?,
-             e.numero = ?
-         WHERE e.id = ?
+             razao_social = ?,
+             nome_fantasia = ?,
+             cnpj = ?,
+             tipo_negocio = ?,
+             telefone = ?,
+             email_comercial = ?,
+             cep = ?,
+             estado = ?,
+             cidade = ?,
+             rua = ?,
+             numero = ?
+         FROM usuarios_empresas ue
+         WHERE ue.empresa_id = e.id
+           AND e.id = ?
            AND ue.usuario_id = ?
            AND ue.cargo = 'PROPRIETARIO'`,
         [
@@ -392,7 +392,7 @@ export async function buscarStatusPorUsuario(
                       AND f.status = 'ATIVO'
                 ) THEN 1
                 ELSE 0
-            END AS usuarioAtivo
+            END AS "usuarioAtivo"
          FROM empresas e
          INNER JOIN usuarios_empresas ue
              ON ue.empresa_id = e.id

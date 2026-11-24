@@ -1,6 +1,6 @@
 
 import pool from "../config/database";
-import { RowDataPacket, ResultSetHeader } from "mysql2";
+import { RowDataPacket, ResultSetHeader } from "../config/database";
 import { Usuario } from "../models/usuario";
 
 export async function criar(nome: string, email: string, senha: string) {

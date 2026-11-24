@@ -1,3 +1,5 @@
+// Fuso horário de Brasília (precisa vir antes de tudo)
+    import "./config/fuso";
 // Importando express
     import express from "express";
     const app = express();
@@ -13,8 +15,7 @@
     import empresaRoutes from "./routes/empresaRoutes"
     import adminRoutes from "./routes/adminRoutes"
     import webhookRoutes from "./routes/webhookRoutes"
-    import { criarBanco } from "./config/criarBanco";
-    import { criarDemonstracao, demonstracaoExiste } from "./demo/dadosApresentacao";
+    import { prepararBanco } from "./config/prepararBanco";
 
 //impotando Middleware
     import { errorMiddleware } from "./middlewares/errorMiddleware";
@@ -47,6 +48,11 @@
             message: "Backend NODSystems rodando"
             });
         });
+    // Na hospedagem, a primeira requisição espera o banco ficar pronto
+        app.use(async (req, res, next) => {
+            await prepararBanco();
+            next();
+        });
     // Rotas de autenticação
         app.use("/auth", authRoutes);
         app.use("/empresas", empresaRoutes);
@@ -60,20 +66,13 @@
 // Iniciando o servidor
 const PORT = process.env.PORT || 3333;
 
-// Na hospedagem: DB_AUTO_INIT=true cria/atualiza as tabelas ao subir e
-// DEMO_AUTO=true cria a empresa de demonstração se ela ainda não existir.
-async function prepararBanco() {
-    if (process.env.DB_AUTO_INIT === "true") {
-        console.log(await criarBanco());
-    }
-    if (process.env.DEMO_AUTO === "true" && !(await demonstracaoExiste())) {
-        console.log(await criarDemonstracao());
-    }
+// Sobe o servidor na hora (a hospedagem espera a porta abrir) e prepara
+// o banco em seguida. Na Vercel quem chama o app é a própria Vercel.
+if (!process.env.VERCEL) {
+    app.listen(PORT, () => {
+        console.log(`Backend rodando em http://localhost:${PORT}`);
+        prepararBanco();
+    });
 }
 
-// Sobe o servidor na hora (a hospedagem espera a porta abrir) e prepara
-// o banco em seguida. Na nuvem, criar a demonstração leva ~1 minuto.
-app.listen(PORT, () => {
-    console.log(`Backend rodando em http://localhost:${PORT}`);
-    prepararBanco().catch((erro) => console.error("Não foi possível preparar o banco:", erro?.message ?? erro));
-});
+export default app;

@@ -6,7 +6,7 @@ Backend do **NODSystems**, um SaaS de gestão para mercados locais.
 
 - Node.js e TypeScript
 - Express
-- MySQL
+- PostgreSQL (Supabase)
 - JWT e bcrypt
 - Nodemailer (SMTP)
 - Node.js Crypto
@@ -24,13 +24,17 @@ Backend do **NODSystems**, um SaaS de gestão para mercados locais.
 
 ## Banco de Dados
 
-O projeto utiliza **MySQL 8.0**.
+O projeto usa **PostgreSQL**, hospedado no **Supabase** (plano grátis).
 
-O arquivo `database.sql` cria o banco `noddatabase`, todas as tabelas e os dados iniciais (plano gratuito, cargos padrão e permissões). Ele pode ser executado mais de uma vez sem apagar dados:
+O arquivo `database.sql` cria todas as tabelas e os dados iniciais (plano gratuito, cargos padrão e permissões). Pode ser rodado mais de uma vez sem apagar dados. Há três jeitos de rodar:
 
-```bash
-mysql -u root -p < database.sql
-```
+1. **Automático:** com `DB_AUTO_INIT=true`, o backend roda o arquivo quando sobe. Na Vercel já é assim.
+2. **Pelo terminal:** `npm run db:init` (usa o `DATABASE_URL` do `.env`).
+3. **Pelo Supabase:** abra o **SQL Editor**, cole o arquivo e clique em **Run**.
+
+Mudou o `database.sql`? Rode `npm run esquema` para atualizar a cópia embutida no código (`src/config/esquemaSql.ts`), que o servidor usa na hospedagem.
+
+O código acessa o banco por um adaptador (`src/config/database.ts`). Ele mantém a forma de uso do mysql2 (`?` nos parâmetros, `insertId`, `ER_DUP_ENTRY`) em cima do driver `pg`.
 
 Tabelas criadas:
 
@@ -55,61 +59,22 @@ Cada login cria uma sessão de 7 dias na tabela `sessions`. O cookie `token` dur
 
 Copie o `.env.example` para `.env` na raiz do backend e preencha.
 
-```env
-PORT=3333
-NODE_ENV=development
-
-FRONTEND_URL=http://localhost:5173
-API_URL=http://localhost:3333
-
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=sua_senha
-DB_NAME=noddatabase
-
-JWT_SECRET=sua_chave_secreta
-
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=seu_email@gmail.com
-SMTP_PASS=sua_senha_de_app
-
-# Opcional: base pública usada para sugerir o nome pelo código de barras
-OPEN_FOOD_FACTS_URL=https://world.openfoodfacts.org
-
-# Pagamentos (Asaas). Sem a chave, o resto do sistema funciona normalmente
-ASAAS_API_URL=https://api-sandbox.asaas.com/v3
-ASAAS_API_KEY=sua_chave_do_sandbox
-ASAAS_WEBHOOK_TOKEN=um_token_longo_aleatorio_de_32_a_255_caracteres
-```
-
-### Descrição das variáveis
-
-
 | Variável       | Descrição                      |
 |----------------|--------------------------------|
-| `PORT`         | Porta do servidor              |
-| `NODE_ENV`     | `production` ativa cookies seguros (HTTPS) |
-| `FRONTEND_URL` | Endereço do frontend (CORS, convites e redirecionamentos) |
-| `API_URL`      | Endereço público da API (link de verificação de e-mail) |
-| `DB_HOST`      | Endereço do MySQL              |
-| `DB_USER`      | Usuário do MySQL               |
-| `DB_PASSWORD`  | Senha do MySQL                 |
-| `DB_NAME`      | Nome do banco                  |
-| `JWT_SECRET`   | Chave de autenticação JWT      |
-| `SMTP_HOST`    | Servidor de e-mail             |
-| `SMTP_PORT`    | Porta SMTP                     |
-| `SMTP_USER`    | E-mail remetente               |
-| `SMTP_PASS`    | Senha de app do e-mail         |
-| `DB_PORT`      | Porta do MySQL (padrão 3306; TiDB Cloud usa 4000) |
-| `DB_SSL`       | `true` para bancos na nuvem que exigem SSL |
-| `BREVO_API_KEY` | Opcional. Envia e-mails pela API da Brevo (hospedagens bloqueiam SMTP) |
-| `EMAIL_REMETENTE` | Remetente verificado na Brevo |
-| `ASAAS_API_URL` | `https://api-sandbox.asaas.com/v3` (testes) ou `https://api.asaas.com/v3` (produção) |
-| `ASAAS_API_KEY` | Chave de API do Asaas (`$aact_hmlg_...` no sandbox) |
-| `ASAAS_WEBHOOK_TOKEN` | Token que o Asaas envia no header `asaas-access-token` do webhook |
-| `OPEN_FOOD_FACTS_URL` | Opcional. Base pública de produtos consultada no cadastro por código de barras |
+| `DATABASE_URL` | Conexão do PostgreSQL. No Supabase: **Connect → Session pooler**, troque `[YOUR-PASSWORD]` pela senha |
+| `JWT_SECRET`   | Chave de autenticação JWT (frase longa e secreta) |
+| `FRONTEND_URL` | Endereço do site (convites e redirecionamentos) |
+| `API_URL`      | Endereço público da API. Na Vercel, o endereço do site + `/api` |
+| `DB_AUTO_INIT` | `true` cria/atualiza as tabelas quando o servidor sobe |
+| `DEMO_AUTO`    | `true` cria o "Mercado Demonstração" se ele não existir |
+| `PORT`         | Porta local (padrão 3333) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | E-mail por SMTP (Gmail com senha de app) |
+| `BREVO_API_KEY`, `EMAIL_REMETENTE` | Opcional. E-mail pela API da Brevo, para quando a hospedagem bloqueia SMTP |
+| `FUSO_HORARIO` | Opcional. Padrão `America/Sao_Paulo` |
+| `OPEN_FOOD_FACTS_URL` | Opcional. Base pública consultada no cadastro por código de barras |
+| `ASAAS_API_URL`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` | Opcional. Cobrança do plano pelo Asaas |
 
+Para desenvolver no computador, dá para usar o próprio banco do Supabase no `DATABASE_URL`. Não precisa instalar PostgreSQL.
 
 **Importante:** o arquivo `.env` contém credenciais privadas e não deve ser enviado ao GitHub. O `.env.example` deve conter as mesmas variáveis, mas sem senhas reais.
 
@@ -135,7 +100,7 @@ Instale as dependências:
 npm install
 ```
 
-Configure o banco de dados e o arquivo `.env`.
+Configure o `.env` (veja acima) e crie as tabelas com `npm run db:init`.
 
 Inicie o servidor:
 
@@ -143,7 +108,7 @@ Inicie o servidor:
 npm run dev
 ```
 
-Por padrão, o backend estará disponível em:
+Por padrão, o backend fica disponível em:
 
 `http://localhost:3333`
 
@@ -165,7 +130,7 @@ Se o link expirar ou o e-mail não chegar, o usuário pode pedir um novo:
 
 A resposta é sempre a mesma, exista ou não o e-mail, para não revelar quem está cadastrado. É preciso esperar 60 segundos entre dois pedidos, e cada reenvio invalida os links anteriores.
 
-Os tokens são gerados com Node.js Crypto, e apenas seus hashes SHA-256 são armazenados no MySQL.
+Os tokens são gerados com Node.js Crypto, e apenas seus hashes SHA-256 são armazenados no banco.
 
 ## Funcionários
 
@@ -290,7 +255,7 @@ Aluguel, contas e compras são lançados à mão.
 npm run demo
 ```
 
-Cria o "Mercado Demonstração" com 22 produtos, cerca de 30 dias de vendas, reposições de estoque, salários e contas. Todos os dados são fictícios.
+Cria o "Mercado Demonstração" (ou deixe `DEMO_AUTO=true` para o servidor criar sozinho) com 22 produtos, cerca de 30 dias de vendas, reposições de estoque, salários e contas. Todos os dados são fictícios.
 
 Pode rodar de novo: o script apaga a demonstração anterior e cria outra. Contas (senha `demo12345`):
 - `dono@demo.nod`
@@ -335,43 +300,46 @@ Fluxo:
 
 O plano 2 ("Plano Essencial", R$ 49,90) do `database.sql` é **exemplo** para testar. Ajustem nome, preço e limites antes de usar de verdade.
 
-## Publicar na internet (Vercel + Render + TiDB)
+## Publicar na internet (Vercel + Supabase)
 
-Tudo no plano gratuito:
-- **Banco:** TiDB Cloud Starter. É compatível com MySQL.
-- **Backend:** Render.
+Tudo no plano grátis:
+- **Banco:** Supabase (PostgreSQL).
+- **Backend:** Vercel. O Express roda como função, sem configuração.
 - **Site:** Vercel (repositório `mercado-frontend`).
 
-O site chama `/api/...` e a Vercel repassa ao Render. Assim o login fica no mesmo domínio do site e funciona também no iPhone.
+### 1. Banco no Supabase
 
-### 1. Banco no TiDB Cloud
+1. Em https://supabase.com, crie um projeto. Região: **East US (North Virginia)**, perto da Vercel. Anote a senha do banco.
+2. Clique em **Connect → Session pooler** e copie a URI. Troque `[YOUR-PASSWORD]` pela senha. Esse é o `DATABASE_URL`.
 
-1. Crie a conta em https://tidbcloud.com e um cluster **Starter** (MySQL). Região sugerida: AWS N. Virginia (us-east-1), perto do Render.
-2. Em **Connect**, gere a senha e anote host, porta (4000), usuário (algo como `xxxx.root`) e senha.
-3. Não precisa rodar nada no computador. Com `DB_AUTO_INIT=true` (já no `render.yaml`), o backend cria as tabelas sozinho ao subir. Com `DEMO_AUTO=true`, cria o "Mercado Demonstração" na primeira vez. Os dois já vêm ligados.
+Não precisa criar tabelas: o backend cria sozinho.
 
-   Se preferir pelo computador: ponha os dados no `.env` com `DB_PORT=4000` e `DB_SSL=true` e rode `npm run db:init` e `npm run demo`.
+### 2. Backend na Vercel
 
-### 2. Backend no Render
+1. Em https://vercel.com: **Add New → Project** e importe `mercado-backend`.
+2. Antes de clicar em Deploy, abra **Environment Variables** e adicione:
+   - `DATABASE_URL`: a URI do Supabase
+   - `JWT_SECRET`: uma frase longa qualquer
+   - `DB_AUTO_INIT`: `true`
+   - `DEMO_AUTO`: `true`
+3. Clique em **Deploy** e anote o endereço (por exemplo `https://mercado-backend-xyz.vercel.app`).
+4. Abra esse endereço uma vez e espere carregar. A primeira visita cria as tabelas e o Mercado Demonstração; leva alguns segundos.
 
-1. Em https://render.com: **New → Blueprint** e escolha este repositório. Ele lê o `render.yaml`.
-2. Preencha as variáveis pedidas:
-   - `DB_HOST`, `DB_USER`, `DB_PASSWORD`: os do TiDB.
-   - `FRONTEND_URL`: o endereço do site, por exemplo `https://nodsystems.vercel.app`.
-   - `API_URL`: o mesmo endereço com `/api` no final, por exemplo `https://nodsystems.vercel.app/api`.
-   - `BREVO_API_KEY` e `EMAIL_REMETENTE`: veja o passo 3.
-3. O endereço do backend fica `https://nodsystems-api.onrender.com`. Se o Render der outro nome, troque no `vercel.json` do front.
+### 3. Site na Vercel
 
-O plano grátis do Render "dorme" depois de 15 minutos sem uso. A primeira visita depois disso demora cerca de 1 minuto. Antes de apresentar, abra o site uns minutos antes.
+Importe o `mercado-frontend` com a variável `BACKEND_URL` igual ao endereço do backend. Veja o README do front.
 
-### 3. E-mail (Brevo)
+Depois, no projeto do backend, adicione:
+- `FRONTEND_URL`: o endereço do site
+- `API_URL`: o endereço do site + `/api`
 
-O plano grátis do Render bloqueia as portas SMTP (o Gmail não sai de lá). Por isso, na hospedagem, o e-mail vai pela API da Brevo:
-1. Crie a conta grátis em https://www.brevo.com.
-2. Em **Senders**, verifique o e-mail remetente. Ele é o `EMAIL_REMETENTE`.
-3. Em **SMTP & API → API Keys**, gere a `BREVO_API_KEY`.
+Em seguida, vá em **Deployments → Redeploy**.
 
-Sem a Brevo, o resto funciona, mas contas novas não recebem o e-mail de confirmação. As contas do `npm run demo` já vêm confirmadas.
+### E-mail
+
+Se o e-mail de confirmação não chegar pela Vercel, use a Brevo: crie a conta grátis em https://www.brevo.com, verifique o remetente e gere a chave. Depois preencha `BREVO_API_KEY` e `EMAIL_REMETENTE`.
+
+As contas do `DEMO_AUTO` (`@demo.nod`, senha `demo12345`) já vêm confirmadas.
 
 ## Próximas melhorias
 

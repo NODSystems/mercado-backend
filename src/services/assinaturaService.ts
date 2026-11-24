@@ -10,7 +10,7 @@
 //     confirmado -> assinatura "ativa" e a empresa passa para o plano.
 //     Atraso -> "atrasada". Assinatura removida -> volta ao plano grátis.
 import crypto from "crypto";
-import { RowDataPacket } from "mysql2/promise";
+import { RowDataPacket } from "../config/database";
 import pool from "../config/database";
 import { AppError } from "../config/AppError";
 import { asaas, asaasConfigurado } from "../config/asaas";
@@ -318,7 +318,7 @@ export async function processarWebhook(corpo: any): Promise<string> {
             `UPDATE assinaturas
              SET status = 'ativa',
                  periodo_inicio = COALESCE(periodo_inicio, NOW()),
-                 periodo_fim = DATE_ADD(?, INTERVAL 1 MONTH)
+                 periodo_fim = CAST(? AS date) + INTERVAL '1 month'
              WHERE id = ?`,
             [pagamento.dueDate || hojeISO(), assinatura.id]
         );

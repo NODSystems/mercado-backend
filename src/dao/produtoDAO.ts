@@ -1,5 +1,5 @@
 import pool from "../config/database";
-import { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import { PoolConnection, ResultSetHeader, RowDataPacket } from "../config/database";
 
 export type Unidade = "UN" | "KG" | "L" | "CX";
 
@@ -48,7 +48,7 @@ export async function listar(
     }
 
     if (filtros.busca) {
-        condicoes.push("(nome LIKE ? OR codigo_barras LIKE ? OR categoria LIKE ?)");
+        condicoes.push("(nome ILIKE ? OR codigo_barras ILIKE ? OR categoria ILIKE ?)");
         const termo = `%${filtros.busca}%`;
         params.push(termo, `${filtros.busca}%`, termo);
     }

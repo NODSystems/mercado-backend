@@ -1,5 +1,5 @@
 import pool from "../config/database";
-import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { ResultSetHeader, RowDataPacket } from "../config/database";
 import { AppError } from "../config/AppError";
 
 export type StatusFuncionario = "CONVIDADO" | "ATIVO" | "INATIVO";
@@ -52,7 +52,7 @@ const SELECT_FUNCIONARIO = `
         f.telefone,
         f.cpf,
         f.salario,
-        DATE_FORMAT(f.data_admissao, '%Y-%m-%d') AS data_admissao,
+        to_char(f.data_admissao, 'YYYY-MM-DD') AS data_admissao,
         f.status,
         COALESCE(ue.cargo_id, ultimo.cargo_id) AS cargo_id,
         c.nome AS cargo,
@@ -309,7 +309,7 @@ export async function listarPagamentos(
             pf.tipo,
             pf.valor,
             pf.referencia,
-            DATE_FORMAT(pf.data_pagamento, '%Y-%m-%d') AS data_pagamento,
+            to_char(pf.data_pagamento, 'YYYY-MM-DD') AS data_pagamento,
             pf.metodo_pagamento,
             pf.observacao,
             pf.registrado_por,

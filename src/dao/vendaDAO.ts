@@ -1,5 +1,5 @@
 import pool from "../config/database";
-import { RowDataPacket } from "mysql2/promise";
+import { RowDataPacket } from "../config/database";
 
 export type FormaPagamento = "DINHEIRO" | "PIX" | "DEBITO" | "CREDITO";
 
@@ -40,7 +40,7 @@ export async function listar(
     empresaId: number,
     filtros: { inicio: string; fim: string; status?: string; usuarioId?: number }
 ): Promise<(Venda & { itens: ItemVenda[] })[]> {
-    const condicoes = ["v.empresa_id = ?", "v.data_criacao >= ?", "v.data_criacao < DATE_ADD(?, INTERVAL 1 DAY)"];
+    const condicoes = ["v.empresa_id = ?", "v.data_criacao >= ?", "v.data_criacao < CAST(? AS date) + 1"];
     const params: (string | number)[] = [empresaId, filtros.inicio, filtros.fim];
 
     if (filtros.status) {

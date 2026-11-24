@@ -1,5 +1,5 @@
 import pool from "../config/database";
-import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { ResultSetHeader, RowDataPacket } from "../config/database";
 import { AppError } from "../config/AppError";
 
 interface Convite extends RowDataPacket {
@@ -374,7 +374,7 @@ export async function cancelarDaEmpresa(
 
         // Nunca entrou na empresa e não tem pagamentos: remove da lista
         await conexao.execute(
-            `DELETE f FROM funcionarios f
+            `DELETE FROM funcionarios f
              WHERE f.empresa_id = ?
                AND f.email = ?
                AND f.status = 'CONVIDADO'
