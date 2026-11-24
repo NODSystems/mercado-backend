@@ -33,6 +33,12 @@ services:
         value: noddatabase
       - key: DB_SSL
         value: "true"
+      # Cria as tabelas sozinho ao subir (não apaga dados)
+      - key: DB_AUTO_INIT
+        value: "true"
+      # Cria o "Mercado Demonstração" na primeira vez (contas @demo.nod, senha demo12345)
+      - key: DEMO_AUTO
+        value: "true"
       - key: JWT_SECRET
         generateValue: true
       - key: BREVO_API_KEY
