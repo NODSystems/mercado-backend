@@ -25,6 +25,13 @@
             origin: FRONTEND_URL,
             credentials: true
         }));
+    // Atrás do proxy da hospedagem (Render) e da Vercel: confia no IP repassado
+        app.set("trust proxy", true);
+    // Respostas da API nunca ficam em cache (dados de login e da empresa)
+        app.use((req, res, next) => {
+            res.set("Cache-Control", "no-store");
+            next();
+        });
     // Configurando o recebimento de JSON
         app.use(express.json());
     // Configurando cookieParser

@@ -5,10 +5,17 @@ import mysql from 'mysql2/promise';
 import 'dotenv/config';
 
 // Criando o pool de conexões
-const pool = mysql.createPool({
+// DB_SSL=true para bancos na nuvem que exigem conexão segura (ex.: TiDB Cloud)
+export const opcoesConexao = {
     host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
+    ssl: process.env.DB_SSL === "true" ? { minVersion: "TLSv1.2", rejectUnauthorized: true } : undefined
+};
+
+const pool = mysql.createPool({
+    ...opcoesConexao,
     database: process.env.DB_NAME,
     waitForConnections: true,
     connectionLimit: 10
