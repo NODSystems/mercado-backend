@@ -348,12 +348,9 @@ O site chama `/api/...` e a Vercel repassa ao Render. Assim o login fica no mesm
 
 1. Crie a conta em https://tidbcloud.com e um cluster **Starter** (MySQL). Região sugerida: AWS N. Virginia (us-east-1), perto do Render.
 2. Em **Connect**, gere a senha e anote host, porta (4000), usuário (algo como `xxxx.root`) e senha.
-3. No seu computador, ponha esses dados no `.env` com `DB_PORT=4000` e `DB_SSL=true`. Depois rode:
+3. Não precisa rodar nada no computador. Com `DB_AUTO_INIT=true` (já no `render.yaml`), o backend cria as tabelas sozinho ao subir. Com `DEMO_AUTO=true`, cria o "Mercado Demonstração" na primeira vez. Os dois já vêm ligados.
 
-```bash
-npm run db:init   # cria as tabelas no TiDB
-npm run demo      # opcional: dados de apresentação
-```
+   Se preferir pelo computador: ponha os dados no `.env` com `DB_PORT=4000` e `DB_SSL=true` e rode `npm run db:init` e `npm run demo`.
 
 ### 2. Backend no Render
 

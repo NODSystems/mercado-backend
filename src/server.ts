@@ -13,6 +13,8 @@
     import empresaRoutes from "./routes/empresaRoutes"
     import adminRoutes from "./routes/adminRoutes"
     import webhookRoutes from "./routes/webhookRoutes"
+    import { criarBanco } from "./config/criarBanco";
+    import { criarDemonstracao, demonstracaoExiste } from "./demo/dadosApresentacao";
 
 //impotando Middleware
     import { errorMiddleware } from "./middlewares/errorMiddleware";
@@ -58,6 +60,20 @@
 // Iniciando o servidor
 const PORT = process.env.PORT || 3333;
 
+// Na hospedagem: DB_AUTO_INIT=true cria/atualiza as tabelas ao subir e
+// DEMO_AUTO=true cria a empresa de demonstração se ela ainda não existir.
+async function prepararBanco() {
+    if (process.env.DB_AUTO_INIT === "true") {
+        console.log(await criarBanco());
+    }
+    if (process.env.DEMO_AUTO === "true" && !(await demonstracaoExiste())) {
+        console.log(await criarDemonstracao());
+    }
+}
+
+// Sobe o servidor na hora (a hospedagem espera a porta abrir) e prepara
+// o banco em seguida. Na nuvem, criar a demonstração leva ~1 minuto.
 app.listen(PORT, () => {
     console.log(`Backend rodando em http://localhost:${PORT}`);
+    prepararBanco().catch((erro) => console.error("Não foi possível preparar o banco:", erro?.message ?? erro));
 });
