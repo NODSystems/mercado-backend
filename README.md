@@ -53,7 +53,7 @@ Cada login cria uma sessão de 7 dias na tabela `sessions`. O cookie `token` dur
 
 ## Variáveis de Ambiente
 
-Crie um arquivo `.env` na raiz do backend, utilizando o `.env.example` como referência.
+Copie o `.env.example` para `.env` na raiz do backend e preencha.
 
 ```env
 PORT=3333
@@ -101,6 +101,10 @@ ASAAS_WEBHOOK_TOKEN=um_token_longo_aleatorio_de_32_a_255_caracteres
 | `SMTP_PORT`    | Porta SMTP                     |
 | `SMTP_USER`    | E-mail remetente               |
 | `SMTP_PASS`    | Senha de app do e-mail         |
+| `DB_PORT`      | Porta do MySQL (padrão 3306; TiDB Cloud usa 4000) |
+| `DB_SSL`       | `true` para bancos na nuvem que exigem SSL |
+| `BREVO_API_KEY` | Opcional. Envia e-mails pela API da Brevo (hospedagens bloqueiam SMTP) |
+| `EMAIL_REMETENTE` | Remetente verificado na Brevo |
 | `ASAAS_API_URL` | `https://api-sandbox.asaas.com/v3` (testes) ou `https://api.asaas.com/v3` (produção) |
 | `ASAAS_API_KEY` | Chave de API do Asaas (`$aact_hmlg_...` no sandbox) |
 | `ASAAS_WEBHOOK_TOKEN` | Token que o Asaas envia no header `asaas-access-token` do webhook |
@@ -330,6 +334,47 @@ Fluxo:
 4. No sandbox, a fatura tem um botão para simular o pagamento.
 
 O plano 2 ("Plano Essencial", R$ 49,90) do `database.sql` é **exemplo** para testar. Ajustem nome, preço e limites antes de usar de verdade.
+
+## Publicar na internet (Vercel + Render + TiDB)
+
+Tudo no plano gratuito:
+- **Banco:** TiDB Cloud Starter. É compatível com MySQL.
+- **Backend:** Render.
+- **Site:** Vercel (repositório `mercado-frontend`).
+
+O site chama `/api/...` e a Vercel repassa ao Render. Assim o login fica no mesmo domínio do site e funciona também no iPhone.
+
+### 1. Banco no TiDB Cloud
+
+1. Crie a conta em https://tidbcloud.com e um cluster **Starter** (MySQL). Região sugerida: AWS N. Virginia (us-east-1), perto do Render.
+2. Em **Connect**, gere a senha e anote host, porta (4000), usuário (algo como `xxxx.root`) e senha.
+3. No seu computador, ponha esses dados no `.env` com `DB_PORT=4000` e `DB_SSL=true`. Depois rode:
+
+```bash
+npm run db:init   # cria as tabelas no TiDB
+npm run demo      # opcional: dados de apresentação
+```
+
+### 2. Backend no Render
+
+1. Em https://render.com: **New → Blueprint** e escolha este repositório. Ele lê o `render.yaml`.
+2. Preencha as variáveis pedidas:
+   - `DB_HOST`, `DB_USER`, `DB_PASSWORD`: os do TiDB.
+   - `FRONTEND_URL`: o endereço do site, por exemplo `https://nodsystems.vercel.app`.
+   - `API_URL`: o mesmo endereço com `/api` no final, por exemplo `https://nodsystems.vercel.app/api`.
+   - `BREVO_API_KEY` e `EMAIL_REMETENTE`: veja o passo 3.
+3. O endereço do backend fica `https://nodsystems-api.onrender.com`. Se o Render der outro nome, troque no `vercel.json` do front.
+
+O plano grátis do Render "dorme" depois de 15 minutos sem uso. A primeira visita depois disso demora cerca de 1 minuto. Antes de apresentar, abra o site uns minutos antes.
+
+### 3. E-mail (Brevo)
+
+O plano grátis do Render bloqueia as portas SMTP (o Gmail não sai de lá). Por isso, na hospedagem, o e-mail vai pela API da Brevo:
+1. Crie a conta grátis em https://www.brevo.com.
+2. Em **Senders**, verifique o e-mail remetente. Ele é o `EMAIL_REMETENTE`.
+3. Em **SMTP & API → API Keys**, gere a `BREVO_API_KEY`.
+
+Sem a Brevo, o resto funciona, mas contas novas não recebem o e-mail de confirmação. As contas do `npm run demo` já vêm confirmadas.
 
 ## Próximas melhorias
 

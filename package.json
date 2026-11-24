@@ -7,7 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "demo": "tsx scripts/dadosApresentacao.ts"
+    "demo": "tsx scripts/dadosApresentacao.ts",
+    "db:init": "tsx scripts/criarBanco.ts"
   },
   "type": "commonjs",
   "devDependencies": {

@@ -1,0 +1,41 @@
+# Blueprint do Render (https://render.com/docs/blueprint-spec)
+# No painel do Render: New > Blueprint > escolha este repositório.
+# As variáveis com "sync: false" são preenchidas no painel (senhas).
+services:
+  - type: web
+    name: nodsystems-api
+    runtime: node
+    plan: free
+    region: virginia
+    # Instala também as dependências de desenvolvimento (TypeScript) para compilar
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Datas e "vendas de hoje" no horário de Brasília
+      - key: TZ
+        value: America/Sao_Paulo
+      - key: FRONTEND_URL
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: noddatabase
+      - key: DB_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_REMETENTE
+        sync: false
