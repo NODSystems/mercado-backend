@@ -1,7 +1,7 @@
 // Financeiro da empresa: junta o que o sistema já sabe sozinho
 // (vendas concluídas e pagamentos de funcionários) com os lançamentos
 // manuais (aluguel, energia, compra de mercadoria...).
-import { RowDataPacket } from "mysql2/promise";
+import { RowDataPacket } from "../config/database";
 import pool from "../config/database";
 import { AppError } from "../config/AppError";
 
@@ -47,11 +47,11 @@ export async function listar(empresaId: number, query: any) {
     }
 
     const [vendas] = await pool.execute<RowDataPacket[]>(
-        `SELECT DATE(data_criacao) AS dia, COUNT(*) AS quantidade, SUM(total) AS total
+        `SELECT CAST(data_criacao AS date) AS dia, COUNT(*) AS quantidade, SUM(total) AS total
          FROM vendas
          WHERE empresa_id = ? AND status = 'CONCLUIDA'
-           AND data_criacao >= ? AND data_criacao < DATE_ADD(?, INTERVAL 1 DAY)
-         GROUP BY DATE(data_criacao)`,
+           AND data_criacao >= CAST(? AS date) AND data_criacao < CAST(? AS date) + 1
+         GROUP BY CAST(data_criacao AS date)`,
         [empresaId, inicio, fim]
     );
 

@@ -1,6 +1,6 @@
 
 import pool from "../config/database";
-import { RowDataPacket } from "mysql2";
+import { RowDataPacket } from "../config/database";
 
 interface Cargo extends RowDataPacket {
     id: number;

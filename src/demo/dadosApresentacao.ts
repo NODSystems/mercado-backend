@@ -7,7 +7,7 @@
 // Pode rodar de novo: apaga a demonstração anterior e cria outra.
 // Todos os dados são fictícios. Contas criadas (senha: demo12345):
 //   dono@demo.nod  ·  gerente@demo.nod  ·  vendedor@demo.nod  ·  estoque@demo.nod
-import { RowDataPacket } from "mysql2/promise";
+import { RowDataPacket } from "../config/database";
 import pool from "../config/database";
 import { criptografar } from "../utils/senhaUtil";
 import * as produtoDAO from "../dao/produtoDAO";

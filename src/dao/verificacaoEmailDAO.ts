@@ -1,6 +1,6 @@
 
 import pool from "../config/database";
-import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { ResultSetHeader, RowDataPacket } from "../config/database";
 
 export async function salvarToken(
     usuarioId: number,
@@ -39,12 +39,12 @@ export async function confirmarEmail(tokenHash: string) {
 
         const [resultado] = await conexao.execute<ResultSetHeader>(
             `UPDATE usuarios u
-             INNER JOIN verificacao_email v
-                 ON v.usuario_id = u.id
-             SET u.email_verificado = TRUE
-             WHERE v.token_hash = ?
+             SET email_verificado = 1
+             FROM verificacao_email v
+             WHERE v.usuario_id = u.id
+               AND v.token_hash = ?
                AND v.expira_em > NOW()
-               AND u.email_verificado = FALSE`,
+               AND u.email_verificado = 0`,
             [tokenHash]
         );
 
@@ -88,7 +88,7 @@ export async function segundosDesdeUltimoToken(
     usuarioId: number
 ): Promise<number | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT TIMESTAMPDIFF(SECOND, MAX(criado_em), NOW()) AS segundos
+        `SELECT CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - MAX(criado_em))) AS integer) AS segundos
          FROM verificacao_email
          WHERE usuario_id = ?`,
         [usuarioId]

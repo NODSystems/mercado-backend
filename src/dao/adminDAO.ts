@@ -1,5 +1,5 @@
 import pool from "../config/database";
-import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { ResultSetHeader, RowDataPacket } from "../config/database";
 
 interface DadosPlano {
     nome: string;

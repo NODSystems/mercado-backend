@@ -1,5 +1,5 @@
 import pool from "../config/database"
-import { RowDataPacket, ResultSetHeader } from "mysql2";
+import { RowDataPacket, ResultSetHeader } from "../config/database";
 
 export async function criar(id: string, userId: number, expiresAt: Date, userAgent?: string) {
     const [resultado] = await pool.execute(

@@ -1,4 +1,4 @@
-import { RowDataPacket } from "mysql2/promise";
+import { RowDataPacket } from "../config/database";
 import { AppError } from "../config/AppError";
 import pool from "../config/database";
 import * as produtoDAO from "../dao/produtoDAO";

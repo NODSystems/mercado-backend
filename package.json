@@ -5,10 +5,11 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsx scripts/gerarEsquema.ts && tsc",
     "start": "node dist/server.js",
     "demo": "tsx scripts/dadosApresentacao.ts",
-    "db:init": "tsx scripts/criarBanco.ts"
+    "db:init": "tsx scripts/criarBanco.ts",
+    "esquema": "tsx scripts/gerarEsquema.ts"
   },
   "type": "commonjs",
   "devDependencies": {
@@ -19,6 +20,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.2.0",
     "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2"
   },
@@ -29,8 +31,8 @@
     "dotenv": "^17.0.0",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mysql2": "^3.14.4",
-    "nodemailer": "^10.0.16"
+    "nodemailer": "^10.0.16",
+    "pg": "^8.23.1"
   },
   "allowScripts": {
     "bcrypt@6.0.0": true,
