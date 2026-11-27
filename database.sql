@@ -56,6 +56,21 @@ CREATE TABLE IF NOT EXISTS verificacao_email (
         REFERENCES usuarios (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- Links de "esqueci minha senha" (só o hash do token fica salvo)
+CREATE TABLE IF NOT EXISTS recuperacao_senha (
+    id INT NOT NULL AUTO_INCREMENT,
+    usuario_id INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expira_em DATETIME NOT NULL,
+    usado_em DATETIME DEFAULT NULL,
+    criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY token_hash (token_hash),
+    KEY usuario_id (usuario_id),
+    CONSTRAINT recuperacao_senha_ibfk_1 FOREIGN KEY (usuario_id)
+        REFERENCES usuarios (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ---------------------------------------------------------------------
 -- Planos, empresas e cobrança
 -- ---------------------------------------------------------------------

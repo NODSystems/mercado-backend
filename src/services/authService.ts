@@ -478,3 +478,87 @@ export async function verificarEmail(token: string) {
     };
 
 }
+
+// ---------- Esqueci minha senha ----------
+import * as recuperacaoSenhaDAO from "../dao/recuperacaoSenhaDAO";
+import { FRONTEND_URL } from "../config/urls";
+import { createHash } from "node:crypto";
+
+const RESPOSTA_RECUPERACAO = {
+    mensagem: "Se este e-mail estiver cadastrado, enviaremos um link para criar uma nova senha."
+};
+
+// Sempre responde igual, exista ou não a conta, para não revelar
+// quais e-mails estão cadastrados.
+export async function solicitarRecuperacao(email: unknown) {
+    if (typeof email !== "string" || !email.trim()) {
+        throw new AppError("Informe o e-mail", 400, [{ campo: "email", mensagem: "Informe o e-mail do cadastro" }]);
+    }
+    const emailNormalizado = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalizado) || emailNormalizado.length > LIMITES.email) {
+        throw new AppError("Informe um email válido", 400, [{ campo: "email", mensagem: "Informe um email válido" }]);
+    }
+
+    const usuario = await usuarioDAO.buscarPorEmail(emailNormalizado);
+    if (!usuario) return RESPOSTA_RECUPERACAO;
+
+    // No máximo um e-mail por minuto para a mesma conta (sem avisar, para não vazar quem existe)
+    const segundos = await recuperacaoSenhaDAO.segundosDesdeUltimo(usuario.id);
+    if (segundos !== null && segundos < INTERVALO_REENVIO_SEGUNDOS) return RESPOSTA_RECUPERACAO;
+
+    await recuperacaoSenhaDAO.apagarDoUsuario(usuario.id);
+    const { token, tokenHash } = gerarTokenEmail();
+    await recuperacaoSenhaDAO.salvarToken(usuario.id, tokenHash);
+
+    const link = `${FRONTEND_URL}/redefinir-senha?token=${token}`;
+    try {
+        await enviarEmail(
+            emailNormalizado,
+            "Redefinir sua senha - NODSystems",
+            `Olá, ${usuario.nome}!
+
+Recebemos um pedido para redefinir a senha da sua conta no NODSystems.
+
+Clique no link abaixo para criar uma nova senha:
+
+${link}
+
+Este link expira em ${recuperacaoSenhaDAO.VALIDADE_MINUTOS} minutos e só pode ser usado uma vez.
+
+Se você não pediu isso, ignore esta mensagem: sua senha continua a mesma.`
+        );
+    } catch (erro) {
+        console.error("Falha ao enviar e-mail de recuperação de senha:", erro);
+    }
+
+    return RESPOSTA_RECUPERACAO;
+}
+
+function hashDoToken(token: unknown): string {
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+        throw new AppError("Link inválido ou expirado. Peça um novo.", 400);
+    }
+    return createHash("sha256").update(token).digest("hex");
+}
+
+export async function conferirTokenRecuperacao(token: unknown) {
+    const valido = await recuperacaoSenhaDAO.tokenValido(hashDoToken(token));
+    if (!valido) throw new AppError("Link inválido ou expirado. Peça um novo.", 400);
+    return { valido: true };
+}
+
+export async function redefinirSenha(token: unknown, senha: unknown) {
+    const tokenHash = hashDoToken(token);
+
+    if (typeof senha !== "string" || senha.length < 8) {
+        throw new AppError("Senha inválida", 400, [{ campo: "senha", mensagem: "A senha deve ter pelo menos 8 caracteres" }]);
+    }
+    if (bytes(senha) > LIMITES.senhaBytes) {
+        throw new AppError("Senha inválida", 400, [{ campo: "senha", mensagem: `A senha deve ter no máximo ${LIMITES.senhaBytes} caracteres` }]);
+    }
+
+    const ok = await recuperacaoSenhaDAO.redefinir(tokenHash, await criptografar(senha));
+    if (!ok) throw new AppError("Link inválido ou expirado. Peça um novo.", 400);
+
+    return { mensagem: "Senha alterada! Entre com a nova senha." };
+}

@@ -440,3 +440,30 @@ export async function apagarSessoesEncerradas(req: Request, res: Response, next:
         return next(error);
     }
 }
+
+// Esqueci minha senha: envia o link por e-mail
+export async function recuperarSenha(req: Request, res: Response, next: NextFunction) {
+    try {
+        return res.status(200).json(await usuarioService.solicitarRecuperacao(req.body?.email));
+    } catch (error) {
+        return next(error);
+    }
+}
+
+// Confere se o link ainda vale (a tela mostra o aviso antes de pedir a senha)
+export async function conferirRecuperacao(req: Request, res: Response, next: NextFunction) {
+    try {
+        return res.status(200).json(await usuarioService.conferirTokenRecuperacao(req.query.token));
+    } catch (error) {
+        return next(error);
+    }
+}
+
+// Cria a senha nova a partir do link
+export async function redefinirSenha(req: Request, res: Response, next: NextFunction) {
+    try {
+        return res.status(200).json(await usuarioService.redefinirSenha(req.body?.token, req.body?.senha));
+    } catch (error) {
+        return next(error);
+    }
+}

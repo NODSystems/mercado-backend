@@ -17,7 +17,10 @@ import {
     removerSessao,
     reenviarVerificacao,
     encerrarOutrasSessoes,
-    apagarSessoesEncerradas
+    apagarSessoesEncerradas,
+    recuperarSenha,
+    conferirRecuperacao,
+    redefinirSenha
 } from "../controllers/authController";
 
 // Importando middlewares
@@ -33,6 +36,10 @@ const router = express.Router();
 router.post("/cadastrar", criarUsuario);
 // Login
 router.post("/login", login);
+// Esqueci minha senha
+router.post("/recuperar-senha", recuperarSenha);
+router.get("/redefinir-senha", conferirRecuperacao);
+router.post("/redefinir-senha", redefinirSenha);
 // Logout da sessão atual
 router.post("/logout", authMiddleware, logout);
 // Dados do usuário
