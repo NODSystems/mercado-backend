@@ -13,6 +13,8 @@
     import empresaRoutes from "./routes/empresaRoutes"
     import adminRoutes from "./routes/adminRoutes"
     import webhookRoutes from "./routes/webhookRoutes"
+    import rotinaRoutes from "./routes/rotinaRoutes"
+    import { agendarRotinas } from "./rotinas/rotinas";
     import { criarBanco } from "./config/criarBanco";
     import { criarDemonstracao, demonstracaoExiste } from "./demo/dadosApresentacao";
 
@@ -52,6 +54,7 @@
         app.use("/empresas", empresaRoutes);
         app.use("/admin", adminRoutes); 
         app.use("/webhooks", webhookRoutes);
+        app.use("/rotinas", rotinaRoutes);
 
         
 // adicionando Middleware
@@ -75,5 +78,7 @@ async function prepararBanco() {
 // o banco em seguida. Na nuvem, criar a demonstração leva ~1 minuto.
 app.listen(PORT, () => {
     console.log(`Backend rodando em http://localhost:${PORT}`);
-    prepararBanco().catch((erro) => console.error("Não foi possível preparar o banco:", erro?.message ?? erro));
+    prepararBanco()
+        .catch((erro) => console.error("Não foi possível preparar o banco:", erro?.message ?? erro))
+        .finally(() => agendarRotinas());
 });

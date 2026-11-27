@@ -73,3 +73,11 @@ export async function apagarSessao(id: string, userId: number) {
     return resultado;
 }
 
+
+export async function revogarOutras(userId: number, sessaoAtual: string) {
+    return sessionDAO.revogarOutras(userId, sessaoAtual);
+}
+
+export async function apagarEncerradas(userId: number) {
+    return sessionDAO.apagarEncerradas(userId);
+}

@@ -67,9 +67,26 @@ export async function consultar(empresaId: number) {
         [empresaId]
     );
 
+    const assinatura = await assinaturaAtual(empresaId);
+
+    // Assinatura esperando pagamento: devolve o link da fatura em aberto
+    let linkPagamento: string | null = null;
+    if (assinatura?.gateway_subscription_id && assinatura.status !== "ativa" && asaasConfigurado()) {
+        try {
+            const cobrancas = await asaas<{ data: { invoiceUrl?: string; status: string }[] }>(
+                "GET", `/subscriptions/${encodeURIComponent(assinatura.gateway_subscription_id)}/payments`
+            );
+            const aberta = cobrancas.data?.find((c) => c.status === "PENDING" || c.status === "OVERDUE");
+            linkPagamento = aberta?.invoiceUrl ?? null;
+        } catch {
+            // Sem conexão com o Asaas agora: a tela mostra sem o link
+        }
+    }
+
     return {
         planoAtual: empresa[0] ?? null,
-        assinatura: await assinaturaAtual(empresaId),
+        assinatura,
+        linkPagamento,
         pagamentos,
         pagamentosConfigurados: asaasConfigurado()
     };
@@ -294,8 +311,12 @@ export async function processarWebhook(corpo: any): Promise<string> {
         return "assinatura cancelada";
     }
 
+    return aplicarEventoPagamento(evento, corpo?.payment);
+}
+
+// Aplica um evento de cobrança (vindo do webhook ou da rotina de sincronização)
+export async function aplicarEventoPagamento(evento: string, pagamento: any): Promise<string> {
     const status = STATUS_PAGAMENTO[evento];
-    const pagamento = corpo?.payment;
     if (!status || !pagamento?.id) return "ignorado";
 
     // Só nos interessam cobranças das nossas assinaturas
