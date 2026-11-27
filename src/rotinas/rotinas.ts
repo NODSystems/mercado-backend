@@ -122,6 +122,7 @@ export async function limparVencidos(): Promise<number> {
         `DELETE FROM sessions WHERE expires_at < DATE_SUB(NOW(), INTERVAL 30 DAY)`
     );
     await pool.execute(`DELETE FROM verificacao_email WHERE expira_em < DATE_SUB(NOW(), INTERVAL 30 DAY)`);
+    await pool.execute(`DELETE FROM recuperacao_senha WHERE expira_em < DATE_SUB(NOW(), INTERVAL 30 DAY)`);
     return sessoes.affectedRows;
 }
 
