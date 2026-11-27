@@ -110,7 +110,7 @@ export async function limiteDoPlano(empresaId: number): Promise<number | null> {
 }
 
 // Dígito verificador do EAN-13
-function digitoEan13(doze: string): number {
+export function digitoEan13(doze: string): number {
     const soma = doze
         .split("")
         .reduce((total, d, i) => total + Number(d) * (i % 2 === 0 ? 1 : 3), 0);

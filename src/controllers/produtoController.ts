@@ -1,3 +1,4 @@
+import * as importacaoService from "../services/importacaoService";
 import { Request, Response, NextFunction } from "express";
 import * as produtoService from "../services/produtoService";
 
@@ -99,6 +100,16 @@ export async function listarMovimentacoes(req: Request, res: Response, next: Nex
     try {
         const movimentacoes = await produtoService.listarMovimentacoes(Number(req.params.empresaId), req.params.produtoId);
         return res.status(200).json({ movimentacoes });
+    } catch (error) {
+        return next(error);
+    }
+}
+
+// Entrada em lote pela nota fiscal do fornecedor (XML lido no front)
+export async function importarNota(req: Request, res: Response, next: NextFunction) {
+    try {
+        const resultado = await importacaoService.importarNota(Number(req.params.empresaId), req.usuario.id, req.body);
+        return res.status(201).json(resultado);
     } catch (error) {
         return next(error);
     }
