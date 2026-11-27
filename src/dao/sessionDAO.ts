@@ -68,7 +68,9 @@ export async function revogarTodas(userId: number) {
 
 export async function listar(userId: number) {
 
-    const [sessoes] = await pool.execute<RowDataPacket[]>(`SELECT * FROM sessions WHERE user_id = ?`,
+    const [sessoes] = await pool.execute<RowDataPacket[]>(
+        `SELECT id, created_at, expires_at, revoked_at, user_agent
+         FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`,
         [userId]
     );
 
@@ -85,5 +87,24 @@ export async function apagar(id: string, userId: number) {
         [id, userId]
     );
 
+    return resultado;
+}
+// Encerra todas as sessões do usuário, menos a atual
+export async function revogarOutras(userId: number, sessaoAtual: string) {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `UPDATE sessions SET revoked_at = NOW()
+         WHERE user_id = ? AND id <> ? AND revoked_at IS NULL`,
+        [userId, sessaoAtual]
+    );
+    return resultado;
+}
+
+// Apaga do histórico as sessões já encerradas ou vencidas
+export async function apagarEncerradas(userId: number) {
+    const [resultado] = await pool.execute<ResultSetHeader>(
+        `DELETE FROM sessions
+         WHERE user_id = ? AND (revoked_at IS NOT NULL OR expires_at < NOW())`,
+        [userId]
+    );
     return resultado;
 }

@@ -229,7 +229,10 @@ export async function listarSessoes(req: Request, res: Response, next: NextFunct
 
         const sessoes = await sessionService.listar(id);
 
-        return res.status(200).json(sessoes);
+        // Marca qual é a sessão deste navegador
+        return res.status(200).json(
+            sessoes.map((s: any) => ({ ...s, atual: s.id === req.usuario.sessionId }))
+        );
 
     } catch (error: any) {
         if (error instanceof AppError) {
@@ -405,6 +408,35 @@ export async function reenviarVerificacao(req: Request, res: Response, next: Nex
             });
         }
 
+        return next(error);
+    }
+}
+// Encerra as sessões dos outros aparelhos (este continua logado)
+export async function encerrarOutrasSessoes(req: Request, res: Response, next: NextFunction) {
+    try {
+        const resultado = await sessionService.revogarOutras(req.usuario.id, req.usuario.sessionId);
+        return res.status(200).json({
+            mensagem: resultado.affectedRows === 0
+                ? "Nenhuma outra sessão ativa."
+                : `${resultado.affectedRows} ${resultado.affectedRows === 1 ? "sessão encerrada" : "sessões encerradas"}.`,
+            encerradas: resultado.affectedRows
+        });
+    } catch (error) {
+        return next(error);
+    }
+}
+
+// Remove do histórico as sessões encerradas ou vencidas
+export async function apagarSessoesEncerradas(req: Request, res: Response, next: NextFunction) {
+    try {
+        const resultado = await sessionService.apagarEncerradas(req.usuario.id);
+        return res.status(200).json({
+            mensagem: resultado.affectedRows === 0
+                ? "Não há sessões encerradas para apagar."
+                : `${resultado.affectedRows} ${resultado.affectedRows === 1 ? "sessão apagada" : "sessões apagadas"} do histórico.`,
+            apagadas: resultado.affectedRows
+        });
+    } catch (error) {
         return next(error);
     }
 }

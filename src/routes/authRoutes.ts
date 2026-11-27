@@ -15,7 +15,9 @@ import {
     sessoes_logout_todas,
     desativarSessao,
     removerSessao,
-    reenviarVerificacao
+    reenviarVerificacao,
+    encerrarOutrasSessoes,
+    apagarSessoesEncerradas
 } from "../controllers/authController";
 
 // Importando middlewares
@@ -48,6 +50,10 @@ router.post("/sessoes/logout-todas", authMiddleware, sessoes_logout_todas);
 // Desativar sessao 
 router.post("/sessoes/desativar/:id", authMiddleware, desativarSessao);
 // Rota para deletar sessao 
+// Encerra as sessões dos outros aparelhos
+router.post("/sessoes/encerrar-outras", authMiddleware, encerrarOutrasSessoes);
+// Apaga do histórico as sessões encerradas/vencidas
+router.delete("/sessoes/encerradas", authMiddleware, apagarSessoesEncerradas);
 router.delete("/sessoes/:id",authMiddleware,removerSessao);
 
 
