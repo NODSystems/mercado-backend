@@ -131,6 +131,9 @@ router.get("/:empresaId/produtos/consulta-codigo/:codigo", ...base, permissaoMid
 router.get("/:empresaId/produtos/:produtoId", ...base, permissaoMiddleware("produtos.visualizar"), produtoController.buscar);
 
 //cadastrar { nome, codigoBarras?, categoria?, unidade, precoVenda, precoCusto?, estoqueMinimo?, estoqueInicial? }
+//entrada em lote pela nota fiscal (NF-e) do fornecedor
+router.post("/:empresaId/produtos/importar-nota", ...base, empresaAtivaMiddleware, permissaoMiddleware("estoque.movimentar"), produtoController.importarNota);
+
 router.post("/:empresaId/produtos", ...base, empresaAtivaMiddleware, permissaoMiddleware("produtos.cadastrar"), produtoController.criar);
 
 //editar dados do produto (o estoque muda so por movimentacao)

@@ -37,7 +37,7 @@
             next();
         });
     // Configurando o recebimento de JSON
-        app.use(express.json());
+        app.use(express.json({ limit: "1mb" }));
     // Configurando cookieParser
         app.use(cookieParser());
 
