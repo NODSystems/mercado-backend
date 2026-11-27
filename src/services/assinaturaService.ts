@@ -9,6 +9,7 @@
 //  3. O Asaas avisa pelo webhook (POST /webhooks/asaas). Pagamento
 //     confirmado -> assinatura "ativa" e a empresa passa para o plano.
 //     Atraso -> "atrasada". Assinatura removida -> volta ao plano grátis.
+import { cnpjValido, cpfValido } from "../utils/validacao";
 import crypto from "crypto";
 import { RowDataPacket } from "mysql2/promise";
 import pool from "../config/database";
@@ -92,8 +93,25 @@ export async function consultar(empresaId: number) {
     };
 }
 
-// Cria o cliente da empresa no Asaas (uma vez só)
-async function clienteAsaas(empresaId: number): Promise<string> {
+// Documento de quem paga: o informado na hora de assinar (CPF do
+// proprietário ou CNPJ da empresa) ou, se nada vier, o CNPJ cadastrado.
+export function documentoCobranca(informado: unknown, cnpjEmpresa: unknown): { numero: string; tipo: "CPF" | "CNPJ" } {
+    const digitos = String(informado ?? "").replace(/\D/g, "") || String(cnpjEmpresa ?? "").replace(/\D/g, "");
+    if (!digitos) {
+        throw new AppError("Informe o CPF do proprietário ou o CNPJ da empresa para assinar.", 400, [
+            { campo: "documento", mensagem: "O Asaas exige CPF ou CNPJ de quem paga" }
+        ]);
+    }
+    if (digitos.length === 11 && cpfValido(digitos)) return { numero: digitos, tipo: "CPF" };
+    if (digitos.length === 14 && cnpjValido(digitos)) return { numero: digitos, tipo: "CNPJ" };
+    throw new AppError("CPF ou CNPJ inválido.", 400, [
+        { campo: "documento", mensagem: "Confira o número: CPF tem 11 dígitos e CNPJ tem 14" }
+    ]);
+}
+
+// Cria o cliente da empresa no Asaas (uma vez só). Com CPF, o cliente é o
+// proprietário (nome dele) e a empresa vai como "company"; com CNPJ, é a empresa.
+async function clienteAsaas(empresaId: number, usuarioId: number, documentoInformado: unknown): Promise<string> {
     const [existentes] = await pool.execute<RowDataPacket[]>(
         `SELECT customer_id FROM gateway_clientes WHERE empresa_id = ? AND gateway = 'asaas'`,
         [empresaId]
@@ -107,18 +125,21 @@ async function clienteAsaas(empresaId: number): Promise<string> {
     const e = empresas[0];
     if (!e) throw new AppError("Empresa não encontrada.", 404);
 
-    const cnpj = String(e.cnpj ?? "").replace(/\D/g, "");
-    if (cnpj.length !== 14) {
-        throw new AppError("Cadastre o CNPJ da empresa antes de assinar um plano.", 400, [
-            { campo: "cnpj", mensagem: "O Asaas exige CPF ou CNPJ do cliente" }
-        ]);
+    const documento = documentoCobranca(documentoInformado, e.cnpj);
+
+    let nome = e.razao_social;
+    let emailCliente = e.email_comercial || undefined;
+    if (documento.tipo === "CPF") {
+        const [usuarios] = await pool.execute<RowDataPacket[]>(`SELECT nome, email FROM usuarios WHERE id = ?`, [usuarioId]);
+        nome = usuarios[0]?.nome || e.razao_social;
+        emailCliente = usuarios[0]?.email || emailCliente;
     }
 
     const cliente = await asaas<{ id: string }>("POST", "/customers", {
-        name: e.razao_social,
-        company: e.nome_fantasia || undefined,
-        cpfCnpj: cnpj,
-        email: e.email_comercial || undefined,
+        name: nome,
+        company: e.nome_fantasia || e.razao_social || undefined,
+        cpfCnpj: documento.numero,
+        email: emailCliente,
         mobilePhone: String(e.telefone ?? "").replace(/\D/g, "") || undefined,
         externalReference: `empresa:${empresaId}`,
         notificationDisabled: false
@@ -160,7 +181,7 @@ export async function assinar(empresaId: number, usuarioId: number, corpo: any) 
         throw new AppError("Cancele a assinatura atual antes de trocar de plano.", 409);
     }
 
-    const customerId = await clienteAsaas(empresaId);
+    const customerId = await clienteAsaas(empresaId, usuarioId, corpo?.documento);
 
     const assinatura = await asaas<{ id: string }>("POST", "/subscriptions", {
         customer: customerId,

@@ -57,6 +57,19 @@ export function cnpjValido(cnpj: string): boolean {
     return cnpj.endsWith(`${digito1}${digito2}`);
 }
 
+// Confere os dígitos verificadores do CPF
+export function cpfValido(cpf: string): boolean {
+    if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+    const digito = (base: string, pesoInicial: number) => {
+        const soma = base.split("").reduce((t, d, i) => t + Number(d) * (pesoInicial - i), 0);
+        const resto = (soma * 10) % 11;
+        return resto === 10 ? 0 : resto;
+    };
+    const d1 = digito(cpf.slice(0, 9), 10);
+    const d2 = digito(cpf.slice(0, 9) + d1, 11);
+    return cpf.endsWith(`${d1}${d2}`);
+}
+
 export function bytes(texto: string): number {
     return Buffer.byteLength(texto, "utf8");
 }
